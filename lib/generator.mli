@@ -12,12 +12,19 @@
     {!construct} builds the level as a list of pieces and as text in the level
     file format ([docs/LEVEL-FORMAT.md]), and traces it with
     {!Tracer.trace_grid}, so it needs only the tracer. The text is what
-    {!Level.of_string} reads, and it can also be saved as a [.lvl] file. A
-    [generate] that returns a {!Level.t} by reading that text joins this
-    interface once [Level.of_string] is implemented (AKS-4).
+    {!Level.of_string} reads, and it can also be saved as a [.lvl] file.
 
-    All randomness comes from the seed. The same seed and size always give the
-    same level on the same OCaml version. Nothing here reads input or prints. *)
+    {!construct_preset} does the same for one of three difficulty presets (Easy,
+    Medium, Hard), which fix the board size and the number of pieces, and also
+    adds decoy walls: walls on cells that no beam of the solution passes
+    through, so they never change the answer but leave the board less empty and
+    close off some other routes. {!generate} reads a preset's text back with
+    {!Level.of_string} and gives the {!Level.t} the game plays.
+
+    All randomness comes from the seed. The same seed and size (or the same seed
+    and difficulty) always give the same level on the same OCaml version.
+    Nothing here reads input or prints, and nothing here depends on
+    [js_of_ocaml], so the browser build can call it directly. *)
 
 (** Why no level was produced. *)
 type error =
@@ -26,6 +33,26 @@ type error =
           {!max_size}. *)
   | Gave_up of int
       (** [Gave_up n]: [n] attempts were made and none passed every check. *)
+  | Unreadable_text of Level.error
+      (** The level's text was refused by {!Level.of_string}. This would mean
+          the generator and the level format disagree; it never happens for
+          seeds 1 to 200 at any difficulty, which the tests check. *)
+
+(** How hard a generated level is. The numbers behind each are in {!preset}. *)
+type difficulty = Easy | Medium | Hard
+
+type preset = {
+  rows : int;  (** The number of rows. *)
+  cols : int;  (** The number of columns. *)
+  pieces : int;  (** Exactly how many pieces the player is given. *)
+  splitters : bool;
+      (** Whether the player's pieces may include splitters. When [false], every
+          piece is a mirror. *)
+  decoys : int;
+      (** How many decoy walls are added on top of the [rows * cols / 10] walls
+          every level gets (about one cell in ten). *)
+}
+(** The numbers that a {!difficulty} stands for. *)
 
 type construction = {
   rows : int;  (** The number of rows. *)
@@ -74,6 +101,62 @@ val construct : seed:int -> rows:int -> cols:int -> (construction, error) result
     Errors: [Invalid_size (rows, cols)] if [rows] or [cols] is outside
     [min_size .. max_size]; [Gave_up max_attempts] if no candidate passed these
     checks. *)
+
+val all_difficulties : difficulty list
+(** [all_difficulties] is [[Easy; Medium; Hard]], easiest first, for a menu. *)
+
+val string_of_difficulty : difficulty -> string
+(** [string_of_difficulty d] is ["Easy"], ["Medium"] or ["Hard"]. *)
+
+val difficulty_of_string : string -> difficulty option
+(** [difficulty_of_string s] is the difficulty whose name is [s], ignoring case
+    and surrounding spaces (so ["hard"] and [" Hard "] both give [Some Hard]),
+    or [None] if [s] names none. *)
+
+val preset : difficulty -> preset
+(** [preset d] is the numbers [d] stands for:
+    - [Easy]: 6 by 6, 2 pieces, mirrors only, 2 decoy walls.
+    - [Medium]: 7 by 7, 3 pieces, mirrors and splitters, 4 decoy walls.
+    - [Hard]: 8 by 8, 4 pieces, mirrors and splitters, 6 decoy walls.
+
+    Every size is within {!min_size} .. {!max_size}. *)
+
+val construct_preset :
+  seed:int -> difficulty:difficulty -> (construction, error) result
+(** [construct_preset ~seed ~difficulty] builds a level from [seed] with the
+    numbers in [p = preset difficulty], together with the placement that solves
+    it. Every [Ok c] satisfies all of the following ("tracing" as in
+    {!construct}):
+    - [c.rows = p.rows] and [c.cols = p.cols]. Every cell in [c.fixed] and
+      [c.solution] is on the grid, and no cell appears twice across the two
+      lists.
+    - [c.fixed] holds exactly one source, pointing [N], [E], [S] or [W], with a
+      color other than black; at least one target; and otherwise only walls.
+    - [c.solution] holds exactly [p.pieces] pieces. Each is a [Mirror] or a
+      [Splitter] in the [Slash] or [Backslash] orientation, and each is a
+      [Mirror] if [p.splitters] is [false].
+    - [c.fixed] holds exactly [p.rows * p.cols / 10 + p.decoys] walls, and at
+      least [p.decoys] of them are on cells that no beam passes through when
+      [c.fixed] and [c.solution] are traced together.
+    - Tracing [c.fixed] together with [c.solution] lights every target, and a
+      beam passes through every piece of [c.solution].
+    - Tracing [c.fixed] alone does not light every target.
+
+    Errors: [Gave_up max_attempts] if no candidate passed these checks. The
+    tests check that this does not happen for seeds 1 to 200 at any difficulty.
+    Any [int] is a valid seed, negative ones included. *)
+
+val generate : seed:int -> difficulty:difficulty -> (Level.t, error) result
+(** [generate ~seed ~difficulty] is the level that
+    [construct_preset ~seed ~difficulty] builds, as a {!Level.t} ready to play.
+    Its board holds exactly the construction's [fixed] pieces, with no player
+    piece placed, and its pieces are the kinds in [solution], in the same order,
+    each in the [Horizontal] orientation (as {!Level.pieces} gives every level's
+    pieces). Its name is ["generated-<difficulty>-<seed>"], for example
+    ["generated-hard-42"].
+
+    Errors: as {!construct_preset}; [Unreadable_text e] if [Level.of_string]
+    gives the error [e] on the construction's text. *)
 
 val string_of_error : error -> string
 (** [string_of_error e] is a sentence describing [e], suitable to show a player.
