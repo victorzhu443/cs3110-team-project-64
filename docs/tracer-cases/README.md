@@ -295,3 +295,343 @@ A: source facing SE, blue.
 - **Path:** (0,0) SE, (1,1) SE, (2,2) SE→NE, (1,3) NE, (0,4) NE; blue.
 - **Stops:** at the board edge, from (0,4).
 - **Targets:** none. **All lit:** yes.
+
+## MS3 boards (ANV-2): filter, one-sided mirror, color mixing, splitter loops
+
+Boards 14–27 cover the MS3 rules in D35–D37 of
+[docs/DECISIONS.md](../DECISIONS.md): filters, one-sided mirrors, three-beam
+color mixing, and the splitter loop question left open in MS2.
+
+- **Who worked them out:** Anvi, by hand, before any tracer code for the new
+  pieces. An AI agent then worked the same answers out by reasoning, without
+  running code (D23), and the two sets matched.
+- **Independent check:** Victor works boards 19 and 26 on his own from the
+  blank versions in [victor-check.md](victor-check.md).
+- **Tests:** these boards become tests in `test/test_tracer.ml` (ANV-3).
+
+New characters, added to the table above:
+
+| Character | Meaning |
+|---|---|
+| `f`, `g` | filter (the legend gives its color) |
+| `m`, `n` | one-sided mirror (the legend gives the way its shiny face points) |
+
+In the pictures, a filter is a tinted square. A one-sided mirror's silver side
+is the shiny face, its dark side is the back, and a small arrow shows the way
+the shiny face points. A dot ends a beam that stopped in that cell; a dashed
+ring ends a beam that stopped as a loop. A dark outer ring marks a lit target.
+
+## Board 14: a filter of the beam's color
+
+Tests: a filter passes the channels it shares with the beam.
+
+```
+      0 1 2 3 4
+  0   . . . . .
+  1   A . f . 1
+  2   . . . . .
+```
+A: source facing E, red. f: filter, red. 1: target, red.
+
+![Board 14](svg/board-14.svg)
+
+- **Path:** (1,0) E, (1,1) E, (1,2) E, (1,3) E, (1,4) E; red. In the filter,
+  red and red share red.
+- **Stops:** at the board edge, from (1,4).
+- **Targets:** 1 gets red, lit. **All lit:** yes.
+
+## Board 15: a filter with no channel in common
+
+Tests: a beam that shares no channel with a filter stops in the filter's cell.
+
+The same board as 14, except A is **green** and target 1 is **green**.
+
+![Board 15](svg/board-15.svg)
+
+- **Path:** (1,0) E, (1,1) E, (1,2) E; green.
+- **Stops:** `Filtered_out` in the filter's cell, (1,2). Cells (1,3) and (1,4)
+  get no light.
+- **Targets:** 1 gets nothing, dark. **All lit:** no.
+
+## Board 16: a filter on a mixed beam
+
+Tests: a filter keeps a subset of a mixed beam's channels; the filter's cell
+shows the color that arrived and the new color starts in the next cell.
+
+```
+      0 1 2 3 4 5
+  0   . . . . . .
+  1   A 1 . f 2 .
+  2   . . . . . .
+```
+A: source facing E, white. 1: target, white. f: filter, yellow. 2: target,
+yellow.
+
+![Board 16](svg/board-16.svg)
+
+- **Path:** (1,0) E, (1,1) E, (1,2) E, (1,3) E, all white; then (1,4) E,
+  (1,5) E, yellow.
+- **Stops:** at the board edge, from (1,5), yellow.
+- **Targets:** 1 gets white, lit; 2 gets yellow, lit. **All lit:** yes.
+
+## Board 17: two beams through one filter
+
+Tests: a filter acts the same from any direction, and two beams crossing in a
+filter are filtered separately.
+
+```
+      0 1 2 3
+  0   . . B .
+  1   . . . .
+  2   A . f 1
+  3   . . 2 .
+```
+A: source facing E, cyan. B: source facing S, red. f: filter, magenta. 1:
+target, blue. 2: target, red.
+
+![Board 17](svg/board-17.svg)
+
+B comes first in reading order, so it is traced first.
+
+- **Path B:** (0,2) S, (1,2) S, (2,2) S, (3,2) S; red (red and magenta share
+  red). **Stops:** board edge, from (3,2).
+- **Path A:** (2,0) E, (2,1) E, (2,2) E, cyan; then (2,3) E, blue (cyan and
+  magenta share blue). **Stops:** board edge, from (2,3), blue.
+- **Targets:** 1 gets blue, lit; 2 gets red, lit. **All lit:** yes.
+
+## Boards 18a–18d: a one-sided mirror from each straight direction
+
+Tests: which face a beam meets, the shiny face's turns, and the back face
+stopping a beam. The same 3×3 board each time, with m at (1,1), its shiny face
+pointing SE (so it lies along `/`).
+
+```
+      0 1 2
+  0   . . .
+  1   . m .
+  2   . . .
+```
+
+| Board | Source | Path | Stops |
+|---|---|---|---|
+| 18a | (1,0), facing E, red | (1,0) E, (1,1) E | `Hit_mirror_back` in (1,1) |
+| 18b | (0,1), facing S, green | (0,1) S, (1,1) S | `Hit_mirror_back` in (1,1) |
+| 18c | (1,2), facing W, blue | (1,2) W, (1,1) W→S, (2,1) S | board edge |
+| 18d | (2,1), facing N, red | (2,1) N, (1,1) N→E, (1,2) E | board edge |
+
+No targets on any of them, so all lit: yes.
+
+![Board 18a](svg/board-18a.svg) ![Board 18b](svg/board-18b.svg)
+![Board 18c](svg/board-18c.svg) ![Board 18d](svg/board-18d.svg)
+
+## Board 19: square-on to each face
+
+Tests: square-on to the shiny face, a beam comes straight back; square-on to
+the back, it stops.
+
+```
+      0 1 2 3 4
+  0   A . m . .
+  1   . . . . .
+  2   B . n . .
+```
+A: source facing E, red. m: shiny face W. B: source facing E, green. n: shiny
+face E.
+
+![Board 19](svg/board-19.svg)
+
+- **Path A:** (0,0) E, (0,1) E, (0,2) E→W, (0,1) W, (0,0) W; red. It passes
+  back through its own source.
+- **Stops A:** at the board edge, from (0,0).
+- **Path B:** (2,0) E, (2,1) E, (2,2) E; green.
+- **Stops B:** `Hit_mirror_back` in (2,2).
+- **Targets:** none. **All lit:** yes.
+
+## Board 20: a one-sided mirror edge-on
+
+Tests: a beam running along a one-sided mirror's line stops in its cell, as
+for a two-sided mirror.
+
+```
+      0 1 2 3
+  0   . . . .
+  1   A . m 1
+  2   . . . .
+```
+A: source facing E, blue. m: shiny face N. 1: target, blue.
+
+![Board 20](svg/board-20.svg)
+
+- **Path:** (1,0) E, (1,1) E, (1,2) E; blue.
+- **Stops:** edge-on (`Hit_mirror_edge`) in (1,2). Cell (1,3) gets no light.
+- **Targets:** 1 gets nothing, dark. **All lit:** no.
+
+## Board 21: diagonal beams on a one-sided mirror
+
+Tests: a diagonal beam meets the face on the side it comes from.
+
+```
+      0 1 2 3 4
+  0   A . . . .
+  1   . . . . .
+  2   . . m . .
+  3   . . . . .
+  4   B . . . .
+```
+A: source facing SE, red. B: source facing NE, blue. m: shiny face N.
+
+![Board 21](svg/board-21.svg)
+
+- **Path A:** (0,0) SE, (1,1) SE, (2,2) SE→NE, (1,3) NE, (0,4) NE; red.
+  **Stops:** board edge, from (0,4).
+- **Path B:** (4,0) NE, (3,1) NE, (2,2) NE; blue. **Stops:**
+  `Hit_mirror_back` in (2,2).
+- **Targets:** none. **All lit:** yes.
+
+## Board 22: three colors make white
+
+Tests: three beams mix to white in one target; beams pass through other
+sources' cells.
+
+```
+      0 1 2 3 4
+  0   . . A . .
+  1   . . . . .
+  2   B . 1 . .
+  3   . . . . .
+  4   . . C . .
+```
+A: source facing S, red. B: source facing E, green. C: source facing N, blue.
+1: target, white.
+
+![Board 22](svg/board-22.svg)
+
+- **Path A:** (0,2) S, (1,2) S, (2,2) S, (3,2) S, (4,2) S; red. **Stops:**
+  board edge, from (4,2).
+- **Path B:** (2,0) E, (2,1) E, (2,2) E, (2,3) E, (2,4) E; green. **Stops:**
+  board edge, from (2,4).
+- **Path C:** (4,2) N, (3,2) N, (2,2) N, (1,2) N, (0,2) N; blue. **Stops:**
+  board edge, from (0,2).
+- **Targets:** 1 gets red, green and blue, which mix to white, lit.
+  **All lit:** yes.
+
+## Board 23: an extra channel spoils a target
+
+Tests: a third beam adds a channel the target does not want, so it goes dark.
+
+```
+      0 1 2 3
+  0   . A . .
+  1   B 1 . 2
+  2   . . . .
+  3   . C . .
+```
+A: source facing S, red. B: source facing E, green. C: source facing N, blue.
+1: target, yellow. 2: target, green.
+
+![Board 23](svg/board-23.svg)
+
+- **Path A:** (0,1) S, (1,1) S, (2,1) S, (3,1) S; red. **Stops:** board edge,
+  from (3,1).
+- **Path B:** (1,0) E, (1,1) E, (1,2) E, (1,3) E; green. **Stops:** board edge,
+  from (1,3).
+- **Path C:** (3,1) N, (2,1) N, (1,1) N, (0,1) N; blue. **Stops:** board edge,
+  from (0,1).
+- **Targets:** 1 gets white, not yellow, dark; 2 gets green, lit.
+  **All lit:** no.
+
+## Board 24: a splitter and a filter
+
+Tests: a filter on one branch of a split beam changes that branch only.
+
+```
+      0 1 2 3 4
+  0   . . 1 . .
+  1   . . f . .
+  2   A . s . 2
+```
+A: source facing E, white. s: splitter lying along `/`. f: filter, cyan. 1:
+target, cyan. 2: target, white.
+
+![Board 24](svg/board-24.svg)
+
+- **Before the split:** (2,0) E, (2,1) E, (2,2) E; white.
+- **Straight branch:** (2,3) E, (2,4) E; white. **Stops:** board edge.
+- **Turned branch:** (2,2) E→N, (1,2) N, white; then (0,2) N, cyan.
+  **Stops:** board edge, from (0,2), cyan.
+- **Targets:** 1 gets cyan, lit; 2 gets white, lit. **All lit:** yes.
+
+## Board 25: a branch comes back into its own splitter
+
+Tests: a branch that joins a path already traced in the same color ends as a
+loop. MS2 pieces only, so every branch is white.
+
+```
+      0 1 2 3 4
+  0   . . 1 . .
+  1   . . . . .
+  2   A . s . \
+  3   . . . . .
+  4   . . \ . /
+```
+A: source facing E, white. s: splitter lying along `/`. 1: target, white.
+
+![Board 25](svg/board-25.svg)
+
+- **Before the split:** (2,0) E, (2,1) E, (2,2) E; white.
+- **Straight branch** (traced first): (2,3) E, (2,4) E→S, (3,4) S,
+  (4,4) S→W, (4,3) W, (4,2) W→N, (3,2) N, back into the splitter at (2,2)
+  heading N, where it splits again:
+  - straight on: (2,2) N, (1,2) N, (0,2) N. **Stops:** board edge.
+  - turned: (2,2) N→E. Its next cell, (2,3) heading E in white, was already
+    entered. **Stops:** loop, in (2,2).
+- **Turned branch of the first split:** (2,2) E→N. Its next cell, (1,2)
+  heading N in white, was already entered. **Stops:** loop, in (2,2).
+- **Targets:** 1 gets white, lit. **All lit:** yes.
+
+## Board 26: the same, with a filter on the way round
+
+Tests: the splitter loop question from MS2. A branch of a different color is
+not cut off where another branch went first (D37).
+
+Board 25 with **f at (2,3)**: filter, red.
+
+![Board 26](svg/board-26.svg)
+
+- **Before the split:** (2,0) E, (2,1) E, (2,2) E; white.
+- **Straight branch** (traced first): (2,3) E, white; then red: (2,4) E→S,
+  (3,4) S, (4,4) S→W, (4,3) W, (4,2) W→N, (3,2) N, back into the splitter at
+  (2,2) heading N, where it splits again:
+  - straight on: (2,2) N, (1,2) N, (0,2) N; red. **Stops:** board edge.
+  - turned: (2,2) N→E, (2,3) E; red. (2,3) heading E was entered before only
+    in white, so the beam goes on. Its next cell, (2,4) heading E in red, was
+    already entered. **Stops:** loop, in (2,3).
+- **Turned branch of the first split:** (2,2) E→N, (1,2) N, (0,2) N; white.
+  (1,2) heading N was entered before only in red, so it is not a loop.
+  **Stops:** board edge.
+- **Targets:** 1 gets red and white, which mix to white, lit. **All lit:** yes.
+- **Under the MS2 rule** (cell and direction only), the white branch would be
+  cut off at (2,2) and 1 would get only red, so it would stay dark.
+
+## Board 27: a real loop through a splitter
+
+Tests: a beam that goes round through a splitter still ends.
+
+```
+      0 1 2 3 4
+  0   . . . . .
+  1   . / A s 1
+  2   . . . . .
+  3   . \ . / .
+  4   . . . . .
+```
+A: source facing E, blue. s: splitter lying along `\`. 1: target, blue.
+
+![Board 27](svg/board-27.svg)
+
+- **Before the split:** (1,2) E, (1,3) E; blue.
+- **Straight branch** (traced first): (1,4) E. **Stops:** board edge.
+- **Turned branch:** (1,3) E→S, (2,3) S, (3,3) S→W, (3,2) W, (3,1) W→N,
+  (2,1) N, (1,1) N→E. Its next cell, (1,2) heading E in blue, is where the
+  beam started. **Stops:** loop, in (1,1).
+- **Targets:** 1 gets blue, lit. **All lit:** yes.

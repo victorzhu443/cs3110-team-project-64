@@ -8,9 +8,16 @@ traces anything: the paths are typed in from the answers in README.md, so the
 pictures show the expected answers, not what the code does.
 
 Pieces: ("source", dir, color), ("wall",), ("target", color),
-("mirror", "-" | "|" | "/" | "\\"), ("splitter", same).
+("mirror", "-" | "|" | "/" | "\\"), ("splitter", same), and for MS3
+("filter", color) and ("onesided", dir), where dir is the way the shiny face
+points.
 A beam ends "edge:DIR" (runs off the board in DIR), "stop" (ends in its last
-cell, marked with a dot) or "loop" (its path closes on itself).
+cell, marked with a dot), "loop" (its path closes on itself), "looped" (it
+stopped as a loop in its last cell, marked with a dashed ring) or "none" (this
+piece of the beam carries on in another entry, e.g. in a new color after a
+filter). A beam may give a fourth item, (dx, dy) in pixels, to nudge its line
+so that overlapping beams stay visible. A board with "ring": True marks its lit
+targets with a dark outer ring, which a lit white target needs to be seen.
 """
 import math, sys
 
@@ -37,10 +44,29 @@ def tile(x, y, out, fill="#f4f5f9"):
                f'fill="{fill}" stroke="#d5d8e2" stroke-width="1" filter="url(#lift)"/>')
 
 
-def piece_svg(kind, r, c, out, lit_targets):
+def piece_svg(kind, r, c, out, lit_targets, ring=False):
     x, y = centre(r, c)
     k = kind[0]
-    if k == "wall":
+    if k == "filter":
+        tile(x, y, out)
+        col = COLORS[kind[1]]
+        s = CELL * 0.46
+        stroke = "#9aa0ad" if kind[1] == "white" else col
+        out.append(f'<rect x="{x - s/2:.1f}" y="{y - s/2:.1f}" width="{s:.1f}" height="{s:.1f}" rx="5" '
+                   f'fill="{col}" fill-opacity="0.35" stroke="{stroke}" stroke-width="2.4"/>')
+        out.append(f'<line x1="{x - s/2 + 4:.1f}" y1="{y - s/2 + 4:.1f}" x2="{x + s/2 - 4:.1f}" y2="{y + s/2 - 4:.1f}" '
+                   f'stroke="#ffffff" stroke-opacity="0.7" stroke-width="2"/>')
+    elif k == "onesided":
+        tile(x, y, out)
+        dr, dc = DIRS[kind[1]]
+        ang = math.degrees(math.atan2(dr, dc))  # local +x is the way the shiny face points
+        L = CELL * 0.62
+        out.append(f'<g transform="translate({x:.1f},{y:.1f}) rotate({ang:.1f})">'
+                   f'<rect x="-5" y="{-L/2:.1f}" width="5" height="{L:.1f}" rx="2" fill="#2c3039"/>'
+                   f'<rect x="0" y="{-L/2:.1f}" width="5" height="{L:.1f}" rx="2" fill="url(#silver)" '
+                   f'stroke="#8a90a0" stroke-width="1"/>'
+                   f'<path d="M 9 -5 L 16 0 L 9 5 Z" fill="#8a90a0"/></g>')
+    elif k == "wall":
         s = CELL * 0.78
         out.append(f'<rect x="{x - s/2:.1f}" y="{y - s/2:.1f}" width="{s:.1f}" height="{s:.1f}" rx="11" '
                    f'fill="url(#wallfill)" filter="url(#lift)"/>')
@@ -71,6 +97,8 @@ def piece_svg(kind, r, c, out, lit_targets):
             out.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{rad + 6}" fill="{COLORS[want]}" opacity="0.35" filter="url(#glow)"/>')
             out.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="8" fill="{COLORS[want]}" filter="url(#glowsoft)"/>')
             out.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3" fill="#fff"/>')
+            if ring:
+                out.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="21" fill="none" stroke="#1d2027" stroke-width="1.8"/>')
         else:
             out.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="6" fill="#c9ccd6"/>')
         n = len(chans)
@@ -105,8 +133,18 @@ def beam_points(cells, end, rows, cols):
     return pts
 
 
+def beams_of(board):
+    """Each beam as (cells, color, end, (dx, dy)), with no nudge by default."""
+    return [b if len(b) == 4 else (b[0], b[1], b[2], (0, 0)) for b in board.get("beams", [])]
+
+
+def nudged(pts, off):
+    return [(x + off[0], y + off[1]) for x, y in pts]
+
+
 def draw(board, path):
     rows, cols = board["rows"], board["cols"]
+    ring = board.get("ring", False)
     W, H = PAD * 2 + cols * CELL, PAD * 2 + rows * CELL
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
            f'font-family="ui-sans-serif, -apple-system, Helvetica, Arial, sans-serif">',
@@ -138,27 +176,35 @@ def draw(board, path):
     for i in range(rows):
         out.append(f'<text x="{PAD - 12}" y="{PAD + i * CELL + CELL / 2 + 4}" font-size="11" fill="#8b90a0" text-anchor="middle">{i}</text>')
     # beams under the pieces' faces but over the grid
-    for cells, col, end in board.get("beams", []):
-        pts = beam_points(cells, end, rows, cols)
+    for cells, col, end, off in beams_of(board):
+        pts = nudged(beam_points(cells, end, rows, cols), off)
         d = " ".join(f"{x:.1f},{y:.1f}" for x, y in pts)
         c = COLORS[col]
         out.append(f'<polyline points="{d}" fill="none" stroke="{c}" stroke-width="9" stroke-linecap="round" '
                    f'stroke-linejoin="round" opacity="0.45" filter="url(#glow)"/>')
     for (r, c), kind in board["pieces"].items():
-        piece_svg(kind, r, c, out, board.get("lit", set()))
-    for cells, col, end in board.get("beams", []):
-        pts = beam_points(cells, end, rows, cols)
+        piece_svg(kind, r, c, out, board.get("lit", set()), ring)
+    for cells, col, end, off in beams_of(board):
+        pts = nudged(beam_points(cells, end, rows, cols), off)
         d = " ".join(f"{x:.1f},{y:.1f}" for x, y in pts)
         c = COLORS[col]
+        if col == "white":
+            # a grey casing so a white beam shows on the light board
+            out.append(f'<polyline points="{d}" fill="none" stroke="#9aa0ad" stroke-width="5.5" '
+                       f'stroke-linecap="round" stroke-linejoin="round"/>')
         out.append(f'<polyline points="{d}" fill="none" stroke="{c}" stroke-width="3" stroke-linecap="round" '
                    f'stroke-linejoin="round"/>')
+        x, y = pts[-1]
+        mark = "#9aa0ad" if col == "white" else c
         if end == "stop":
-            x, y = pts[-1]
-            out.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.5" fill="{c}"/>')
+            out.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.5" fill="{mark}"/>')
+        elif end == "looped":
+            out.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="7" fill="none" stroke="{mark}" '
+                       f'stroke-width="2.2" stroke-dasharray="3 2"/>')
     # redraw sources and lit targets on top so the beam starts from the pill
     for (r, c), kind in board["pieces"].items():
         if kind[0] in ("source", "target"):
-            piece_svg(kind, r, c, out, board.get("lit", set()))
+            piece_svg(kind, r, c, out, board.get("lit", set()), ring)
     out.append("</svg>")
     open(path, "w").write("\n".join(out))
 
@@ -236,8 +282,116 @@ BOARDS = {
            "beams": [(path((0, 0), (1, 1), (2, 2), (1, 3), (0, 4)), "blue", "edge:NE")]},
 }
 
+def tgt(col):
+    return ("target", col)
+
+
+def spl(o):
+    return ("splitter", o)
+
+
+def flt(col):
+    return ("filter", col)
+
+
+def one(d):
+    return ("onesided", d)
+
+
+# MS3 boards (ANV-2). Worked by hand by Anvi; see README.md, boards 14-27.
+LEFT, RIGHT, UP, DOWN = (-4, 0), (4, 0), (0, -4), (0, 4)
+LOOP_PIECES = {(2, 0): src("E", "white"), (2, 2): spl("/"), (2, 4): mir("\\"),
+               (4, 4): mir("/"), (4, 2): mir("\\"), (0, 2): tgt("white")}
+MS3 = {
+    "14": {"rows": 3, "cols": 5,
+           "pieces": {(1, 0): src("E", "red"), (1, 2): flt("red"), (1, 4): tgt("red")},
+           "beams": [(path((1, 0), (1, 1), (1, 2), (1, 3), (1, 4)), "red", "edge:E")],
+           "lit": {(1, 4)}},
+    "15": {"rows": 3, "cols": 5,
+           "pieces": {(1, 0): src("E", "green"), (1, 2): flt("red"), (1, 4): tgt("green")},
+           "beams": [(path((1, 0), (1, 1), (1, 2)), "green", "stop")]},
+    "16": {"rows": 3, "cols": 6,
+           "pieces": {(1, 0): src("E", "white"), (1, 1): tgt("white"), (1, 3): flt("yellow"),
+                      (1, 4): tgt("yellow")},
+           "beams": [(path((1, 0), (1, 1), (1, 2), (1, 3)), "white", "none"),
+                     (path((1, 3), (1, 4), (1, 5)), "yellow", "edge:E")],
+           "lit": {(1, 1), (1, 4)}},
+    "17": {"rows": 4, "cols": 4,
+           "pieces": {(0, 2): src("S", "red"), (2, 0): src("E", "cyan"), (2, 2): flt("magenta"),
+                      (2, 3): tgt("blue"), (3, 2): tgt("red")},
+           "beams": [(path((0, 2), (1, 2), (2, 2), (3, 2)), "red", "edge:S"),
+                     (path((2, 0), (2, 1), (2, 2)), "cyan", "none"),
+                     (path((2, 2), (2, 3)), "blue", "edge:E")],
+           "lit": {(2, 3), (3, 2)}},
+    "18a": {"rows": 3, "cols": 3, "pieces": {(1, 0): src("E", "red"), (1, 1): one("SE")},
+            "beams": [(path((1, 0), (1, 1)), "red", "stop")]},
+    "18b": {"rows": 3, "cols": 3, "pieces": {(0, 1): src("S", "green"), (1, 1): one("SE")},
+            "beams": [(path((0, 1), (1, 1)), "green", "stop")]},
+    "18c": {"rows": 3, "cols": 3, "pieces": {(1, 2): src("W", "blue"), (1, 1): one("SE")},
+            "beams": [(path((1, 2), (1, 1), (2, 1)), "blue", "edge:S")]},
+    "18d": {"rows": 3, "cols": 3, "pieces": {(2, 1): src("N", "red"), (1, 1): one("SE")},
+            "beams": [(path((2, 1), (1, 1), (1, 2)), "red", "edge:E")]},
+    "19": {"rows": 3, "cols": 5,
+           "pieces": {(0, 0): src("E", "red"), (0, 2): one("W"), (2, 0): src("E", "green"),
+                      (2, 2): one("E")},
+           "beams": [(path((0, 0), (0, 1), (0, 2)), "red", "none", UP),
+                     (path((0, 2), (0, 1), (0, 0)), "red", "edge:W", DOWN),
+                     (path((2, 0), (2, 1), (2, 2)), "green", "stop")]},
+    "20": {"rows": 3, "cols": 4,
+           "pieces": {(1, 0): src("E", "blue"), (1, 2): one("N"), (1, 3): tgt("blue")},
+           "beams": [(path((1, 0), (1, 1), (1, 2)), "blue", "stop")]},
+    "21": {"rows": 5, "cols": 5,
+           "pieces": {(0, 0): src("SE", "red"), (4, 0): src("NE", "blue"), (2, 2): one("N")},
+           "beams": [(path((0, 0), (1, 1), (2, 2), (1, 3), (0, 4)), "red", "edge:NE"),
+                     (path((4, 0), (3, 1), (2, 2)), "blue", "stop")]},
+    "22": {"rows": 5, "cols": 5,
+           "pieces": {(0, 2): src("S", "red"), (2, 0): src("E", "green"), (4, 2): src("N", "blue"),
+                      (2, 2): tgt("white")},
+           "beams": [(path((0, 2), (1, 2), (2, 2), (3, 2), (4, 2)), "red", "edge:S", LEFT),
+                     (path((2, 0), (2, 1), (2, 2), (2, 3), (2, 4)), "green", "edge:E"),
+                     (path((4, 2), (3, 2), (2, 2), (1, 2), (0, 2)), "blue", "edge:N", RIGHT)],
+           "lit": {(2, 2)}},
+    "23": {"rows": 4, "cols": 4,
+           "pieces": {(0, 1): src("S", "red"), (1, 0): src("E", "green"), (3, 1): src("N", "blue"),
+                      (1, 1): tgt("yellow"), (1, 3): tgt("green")},
+           "beams": [(path((0, 1), (1, 1), (2, 1), (3, 1)), "red", "edge:S", LEFT),
+                     (path((1, 0), (1, 1), (1, 2), (1, 3)), "green", "edge:E"),
+                     (path((3, 1), (2, 1), (1, 1), (0, 1)), "blue", "edge:N", RIGHT)],
+           "lit": {(1, 3)}},
+    "24": {"rows": 3, "cols": 5,
+           "pieces": {(2, 0): src("E", "white"), (2, 2): spl("/"), (1, 2): flt("cyan"),
+                      (0, 2): tgt("cyan"), (2, 4): tgt("white")},
+           "beams": [(path((2, 0), (2, 1), (2, 2), (2, 3), (2, 4)), "white", "edge:E"),
+                     (path((2, 2), (1, 2)), "white", "none"),
+                     (path((1, 2), (0, 2)), "cyan", "edge:N")],
+           "lit": {(0, 2), (2, 4)}},
+    "25": {"rows": 5, "cols": 5, "pieces": dict(LOOP_PIECES),
+           "beams": [(path((2, 0), (2, 1), (2, 2), (2, 3), (2, 4), (3, 4), (4, 4), (4, 3), (4, 2),
+                           (3, 2), (2, 2), (1, 2), (0, 2)), "white", "edge:N"),
+                     (path((2, 2)), "white", "looped")],
+           "lit": {(0, 2)}},
+    "26": {"rows": 5, "cols": 5, "pieces": {**LOOP_PIECES, (2, 3): flt("red")},
+           "beams": [(path((2, 0), (2, 1), (2, 2), (2, 3)), "white", "none", UP),
+                     (path((2, 3), (2, 4), (3, 4), (4, 4), (4, 3), (4, 2), (3, 2), (2, 2), (1, 2),
+                           (0, 2)), "red", "edge:N", LEFT),
+                     (path((2, 2), (2, 3)), "red", "looped", DOWN),
+                     (path((2, 2), (1, 2), (0, 2)), "white", "edge:N", RIGHT)],
+           "lit": {(0, 2)}},
+    "27": {"rows": 5, "cols": 5,
+           "pieces": {(1, 2): src("E", "blue"), (1, 1): mir("/"), (1, 3): spl("\\"),
+                      (1, 4): tgt("blue"), (3, 1): mir("\\"), (3, 3): mir("/")},
+           "beams": [(path((1, 2), (1, 3), (1, 4)), "blue", "edge:E"),
+                     (path((1, 3), (2, 3), (3, 3), (3, 2), (3, 1), (2, 1), (1, 1), (1, 2)), "blue",
+                      "none"),
+                     (path((1, 1)), "blue", "looped")],
+           "lit": {(1, 4)}},
+}
+for _b in MS3.values():
+    _b["ring"] = True
+BOARDS.update(MS3)
+
 # Boards Victor works out independently get a blank version as well.
-BLANK = ["05", "09"]
+BLANK = ["05", "09", "19", "26"]
 
 
 if __name__ == "__main__":

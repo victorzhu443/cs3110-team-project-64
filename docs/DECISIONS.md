@@ -38,12 +38,15 @@ the current record.
 | D22 | Tracer rules for paths, mirrors, sources, crossings and splitters. | DECIDED |
 | D23 | An agent may cross-check hand-worked expected answers after the human has written theirs. | DECIDED |
 | D24 | The terminal uses zero-based, row-first coordinates and counts each successful board edit as one move. | DECIDED |
-| D25 | A looping beam stops before it repeats a cell and direction, and ends as a loop. | DECIDED |
+| D25 | A looping beam stops before it repeats a cell and direction, and ends as a loop. | CHANGED by D37 (loop check by color) |
 | D26 | A splitter hit edge-on sends one beam; a splitter hit square-on sends one on and one back. | DECIDED |
 | D27 | A board with no targets counts as all lit. | DECIDED |
 | D28 | The shape of the trace result, and tracing a grid without a board. | DECIDED |
 | D29 | The terminal uses a glyph per board cell and ANSI color, with a plain-text render option. | DECIDED |
 | D30 | The terminal takes a level path and ends the session on a win, quit, or end of input. | DECIDED |
+| D35 | Tracer rules for filters: keep the shared channels; stop with `Filtered_out` if none are left. | DECIDED |
+| D36 | Tracer rules for one-sided mirrors: the shiny face acts like a mirror; the back stops a beam with `Hit_mirror_back`. | DECIDED |
+| D37 | The loop check holds cell, direction and color (changes D25; resolves the splitter loop question). | DECIDED |
 
 ## Decisions since Nov 17
 
@@ -227,6 +230,66 @@ The renderer uses the basic eight ANSI colors for terminal compatibility.
 Review follow-up on PR #21: When the inventory is empty and a placed piece
 can be removed, an unsolved game tells the player how to recover.
 
+## MS3 tracer rules (ANV-2, Mon Nov 30)
+
+Decided by Anvi as tracer owner, with the hand-worked boards 14–27 in
+[tracer-cases/README.md](tracer-cases/README.md). The filter's and one-sided
+mirror's shapes in `Types` are part of AKS-1 and need every owner's yes (D19).
+
+### D35 — Filter rules in the tracer
+
+- **What:** a beam entering a filter's cell leaves in the same direction,
+  keeping only the channels it shares with the filter. If no channel is left,
+  the beam stops in that cell, with the reason `Filtered_out`. A filter acts
+  the same on beams from every direction. The filter's own cell records the
+  color that arrived; the new color starts in the next cell.
+- **Alternatives:** the beam carries on as black; the stop is reported as
+  `Hit_wall`; the filter's cell records the color that leaves.
+- **Why:** a black beam lights nothing and only clutters the result. A
+  separate reason lets the UI and the tests tell a filter from a wall.
+  Recording the arriving color matches a beam that stops, whose last cell shows
+  what arrived.
+- **Who decided:** Anvi, as tracer owner, Nov 30. The filter's shape (any
+  color, no orientation, fixed and player piece) is part of AKS-1 and needs
+  every owner's yes (D19).
+
+### D36 — One-sided mirror rules in the tracer
+
+- **What:** a beam meets the face on the side it comes from, diagonals
+  included: heading against the way the shiny face points, it hits the shiny
+  face; heading with it, it hits the back; running along the line, it meets the
+  mirror edge-on. The shiny face acts exactly like a two-sided mirror on that
+  line (D22): it turns the beam, sends it straight back when hit square-on, and
+  stops it edge-on (`Hit_mirror_edge`). A beam that hits the back stops in the
+  mirror's cell, with the reason `Hit_mirror_back`.
+- **Alternatives:** a beam hitting the shiny face square-on stops; the back
+  lets beams through; the back stop is reported as `Hit_wall`; any diagonal hit
+  stops.
+- **Why:** one rule covers both kinds of mirror. The plan already says the back
+  stops a beam. A separate reason lets the UI and the tests tell the back from
+  a wall.
+- **Who decided:** Anvi, Nov 30.
+
+### D37 — Loop check by color (changes D25; resolves the splitter loop question)
+
+- **What:** all branches of one source still share one loop record, but it now
+  holds cell, direction and color. A beam stops as `Looped` when its next cell
+  is one that a beam from the same source already entered going the same way,
+  in the same color. A branch that joins a path already traced in its own color
+  also ends as `Looped`.
+- **Alternatives:** keep the record as cell and direction only (D25 as it is);
+  keep one record per branch.
+- **Why:** with MS2 pieces, every branch of a source has one color, so the old
+  check could change the endings but never which targets are lit. That is why
+  no failing case could be built in MS2. With filters, a branch traced later
+  with more channels can be cut off where a filtered branch went first, and a
+  target past that point then stays dark (board 26). Keying by color fixes
+  this, and every trace still ends, because there are only cells × 8 directions
+  × 8 colors possible states. One record per branch would also be correct, but
+  splitters inside a loop can multiply branches.
+- **Who decided:** Anvi, Nov 30. Anvi worked board 26 by hand, and an AI agent
+  matched it by reasoning (D23).
+
 ## Still open
 
 | # | Question | Owner | Needed by |
@@ -235,7 +298,7 @@ can be removed, an unsolved game tells the player how to recover.
 | O4 | Remove the eight co-author lines (D16)? | Victor; Anvi follows up | Before H1a, or after the MS1 grade |
 | O5 | Handout section 07, the rubric, the report template, the ZIP's required name | Anvi | Deferred while code gets started; before H6 (Sun Nov 22, 6pm) |
 | O9 | Which OPAM switch everyone builds with | Akshay, with Victor | H1a |
-| — | A splitter's branches share one loop check. Could a second branch of the same beam be wrongly cut off as a loop? Victor could not build a case where it happens (#6). | Anvi | ANV-8 follow-up |
+| — | A splitter's branches share one loop check. Could a second branch of the same beam be wrongly cut off as a loop? Victor could not build a case where it happens (#6). **Resolved by D37.** | Anvi | ANV-8 follow-up |
 
 Rule details each owner proposes in their `.mli` and records here (plan
 section 5.4): which pieces rotate and through how many orientations (Akshay);
