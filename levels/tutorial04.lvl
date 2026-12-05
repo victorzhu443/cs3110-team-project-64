@@ -1,0 +1,11 @@
+name: Tutorial 4: One-sided mirrors
+pieces: one-sided
+
+..B..
+A....
+.....
+..a..
+
+A = source E red
+B = source S blue
+a = target red

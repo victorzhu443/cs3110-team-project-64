@@ -125,3 +125,29 @@ solution:
   south down column 5, through `b` at (5,5). Both targets get white light.
 - With no pieces placed, the beam runs straight along row 1 and off the board,
   so neither target is lit.
+
+## The other tutorials (MS3 AKS-4)
+
+`levels/tutorial02.lvl` to `levels/tutorial05.lvl` each teach one idea. The
+dune rule in `lib/dune` compiles all five files into the `Tutorials` module, so
+the browser build reads them without opening files. Rows and columns count from
+0.
+
+| Level | Teaches | Solution |
+|---|---|---|
+| Tutorial 2 | Mixing colors: a red and a blue beam meet at a magenta target | mirror `\` at (0,3) turns the red beam south onto the target |
+| Tutorial 3 | Filters: a fixed green filter, and a red filter to place | filter red anywhere on row 2 between `B` and `b`, for example (2,1) |
+| Tutorial 4 | One-sided mirrors: the shiny face turns a beam, the back stops one | one-sided mirror facing SW at (1,2) turns red south and stops blue on its back |
+| Tutorial 5 | All of these together | filter red at (0,1) and one-sided mirror facing SW at (0,3) |
+
+Tutorials 3 to 5 need the tracer rules D35 and D36 (ANV-3) to be solvable in
+the game.
+
+## Writing a level
+
+`Level.to_string` writes a level back in this format: the `name:` and `pieces:`
+lines, a blank line, the grid, a blank line and the legend. Fixed pieces of the
+same kind and color share one character, given out in reading order: sources
+from `A`, targets from `a`, filters and one-sided mirrors from `1`. So the text
+can differ from the file the level was read from, but reading it back gives the
+same level.

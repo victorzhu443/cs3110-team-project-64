@@ -1,2 +1,29 @@
 (library
  (name lumen))
+
+; The tutorial levels are compiled into the library as strings, so the
+; browser build needs no file access (AKS-4). Each file becomes one value.
+
+(rule
+ (target tutorial_texts.ml)
+ (deps
+  (:t1 ../levels/tutorial01.lvl)
+  (:t2 ../levels/tutorial02.lvl)
+  (:t3 ../levels/tutorial03.lvl)
+  (:t4 ../levels/tutorial04.lvl)
+  (:t5 ../levels/tutorial05.lvl))
+ (action
+  (with-stdout-to
+   %{target}
+   (progn
+    (echo "let tutorial01 = {lumen|")
+    (cat %{t1})
+    (echo "|lumen}\nlet tutorial02 = {lumen|")
+    (cat %{t2})
+    (echo "|lumen}\nlet tutorial03 = {lumen|")
+    (cat %{t3})
+    (echo "|lumen}\nlet tutorial04 = {lumen|")
+    (cat %{t4})
+    (echo "|lumen}\nlet tutorial05 = {lumen|")
+    (cat %{t5})
+    (echo "|lumen}\n")))))
