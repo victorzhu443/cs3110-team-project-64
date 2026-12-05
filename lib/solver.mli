@@ -277,13 +277,15 @@ val is_dead_end :
     is not, because proving it needs the every-cell pass to {i finish}, and
     {!solve}'s own estimate above puts a board of 36 empty cells with two pieces
     at about 20 000 traces on its own. So [`Dead_end] is reachable on a small
-    board, and on any board once the player is down to their last piece or two —
-    where the count is a few hundred — and on a full-sized board with several
-    pieces still in hand the honest answer is [`Unknown]. A caller that wants a
-    warning it can rely on should ask when few pieces remain, which is also when
-    being stuck is worth warning about. Raising the budget far enough to change
-    this would cost a visible pause after every move: the every-cell figures in
-    that document run to millions of traces.
+    board, and on any board once the player is down to their {i last} piece,
+    where the exhaustive pass is 132 traces on a 6x6, 184 on a 7x7 and 244 on an
+    8x8. Two pieces in hand already costs 16 896 traces on a 6x6 and 33 120 on a
+    7x7, so above the smallest boards the honest answer with anything more than
+    one piece left is [`Unknown]. A caller that wants a warning it can rely on
+    should ask when few pieces remain, which is also when being stuck is worth
+    warning about. Raising the budget far enough to change this would cost a
+    visible pause after every move: the every-cell figures in that document run
+    to millions of traces.
 
     The budget covers the whole question, both of {!solve}'s passes together, so
     [`Dead_end] is returned only once the every-cell pass has finished inside

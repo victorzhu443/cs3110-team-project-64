@@ -168,12 +168,13 @@ let budgeted ~(max_traces : int) (solved : placement list -> bool) :
     incr traces;
     solved ps
 
-(** [hint_traces] is {!hint}'s budget. The worst case measured in
-    [docs/investigations/solver-timing.md] is 2 720 traces in 0.029 s on an 8x8
-    board with three pieces, so this leaves room for boards harder than any in
-    the repository and still ends. A hint is asked for on a click, not after
-    every move, which is why it is larger than {!dead_end_traces}. *)
-let hint_traces = 50_000
+(** [hint_traces] is {!hint}'s budget, measured rather than guessed: over
+    twenty-four generated preset boards the hardest hint needed 10 262 traces,
+    so 20 000 is about twice the worst case seen. It was 50 000 until the
+    browser timings went in. The extra 30 000 could only ever be spent on a
+    board whose answer is [None], which is not a claim of absence anyway, and
+    spending them costs the player 0.84 s of frozen page instead of 0.34 s. *)
+let hint_traces = 20_000
 
 (** [dead_end_traces] is {!is_dead_end}'s default budget, and the tightest here:
     the question is asked after every move the player makes. *)
