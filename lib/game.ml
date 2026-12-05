@@ -81,10 +81,12 @@ let parse_command line =
       | _ -> Error Invalid_command)
   | _ -> Error Invalid_command
 
-(* A level stocks every player piece in its horizontal orientation. *)
+(* A level stocks every player piece in its starting orientation: horizontal
+   for mirrors and splitters, facing N for one-sided mirrors. *)
 let inventory_piece = function
   | Mirror _ -> Mirror Horizontal
   | Splitter _ -> Splitter Horizontal
+  | One_sided_mirror _ -> One_sided_mirror N
   | piece -> piece
 
 let take_piece wanted inventory =
