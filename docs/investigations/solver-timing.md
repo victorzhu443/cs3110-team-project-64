@@ -31,7 +31,8 @@ using the same goal predicate as `Solver.solve` (apply the placements, trace,
 read `all_lit`):
 
 - **every cell** – the default `?candidates`: every remaining empty cell is
-  tried. This is exactly what `solve` does today.
+  tried. This is what `solve` did when these numbers were taken, and what its
+  second pass still does once VIC-1b lands.
 - **on a beam** – `?candidates` returns only the remaining cells that some beam
   passes through on the board with the pieces placed so far. A piece anywhere
   else cannot change the light.
@@ -193,6 +194,38 @@ pruning.
    piece order and identical pieces are not permuted.
 3. Keep the 60 s cap idea in the game: a hint request should time out, not
    hang.
+
+### What became of them (MS3, Dec 5)
+
+1. **Adopted, landing in VIC-1b.** On-beam pruning becomes the default
+   `?candidates` in `solve`, and the every-cell search runs whenever the pruned
+   one returns `None`.
+2. **Cut, and the reasoning above was wrong.** Choosing the next piece by kind
+   does not make pruning complete. The gap is not piece order: it is a piece
+   that lies on no beam in the finished solution and has to be parked somewhere
+   harmless. `solver.mli` promises every piece given is placed, so such a piece
+   exists, and an on-beam hook never offers it a cell in any order. The
+   smallest case needs one piece: a source firing straight into a target that
+   is already lit, where the only solution parks the mirror off the beam
+   entirely. So completeness comes from the unconditional fallback in item 1,
+   not from the piece order. Choosing by kind would also have cost us speed on
+   every level with pieces of different kinds, since each arrangement then
+   becomes reachable by every order; the 24x saving measured above applies only
+   to levels whose pieces are all identical.
+3. **Adopted in a different unit, landing in VIC-2a.** The cap counts traces
+   rather than seconds, so the answer depends only on the board, the pieces and
+   the budget. A test can then assert that a given board and budget give up,
+   which no wall-clock budget allows, and nothing in `lib/` may read the clock
+   anyway. The budgets are read off the tables above: the worst pruned case
+   here is 2 720 traces, so `is_dead_end` allows 20 000 and `hint` 50 000.
+   `count_solutions` is deliberately left uncapped — it returns an `int`, which
+   has no way to say "I ran out", so a budget there would mean quietly
+   returning a number lower than the truth. Its `?limit` is the only bound.
+
+The numbers in this note were all measured with the every-cell default, which
+is what `solve` did when they were taken. They stand as measured, but once
+item 1 lands "solve" means something different, so they are not comparable with
+anything measured after it.
 
 ## Reproducing
 
