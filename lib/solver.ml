@@ -95,3 +95,18 @@ let solve (b : Board.t) (pieces : piece list) : placement list option =
     | Error _ -> false
   in
   search ~slots:(Board.empty_cells b) ~pieces ~solved ()
+
+(* [hint], [count_solutions] and [is_dead_end] are published as signatures
+   (VIC-1c) so the generator and the UI can be written against them, and are
+   implemented in VIC-2a. Nothing calls them until then; the stubs raise rather
+   than return a wrong answer that a caller might believe. *)
+
+let hint (_ : Board.t) (_ : piece list) : placement option =
+  failwith "Solver.hint: not yet implemented (VIC-2a)"
+
+let count_solutions ?limit:_ (_ : Board.t) (_ : piece list) : int =
+  failwith "Solver.count_solutions: not yet implemented (VIC-2a)"
+
+let is_dead_end ?max_steps:_ (_ : Board.t) (_ : piece list) :
+    [ `Dead_end | `Solvable | `Unknown ] =
+  failwith "Solver.is_dead_end: not yet implemented (VIC-2a)"
