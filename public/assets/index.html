@@ -15,6 +15,15 @@
         <button type="button" id="reset">Restart</button>
       </header>
 
+      <form id="generator" class="generator" aria-label="Generate a puzzle">
+        <label for="seed">Seed</label>
+        <input id="seed" name="seed" type="text" value="1">
+        <label for="difficulty">Difficulty</label>
+        <select id="difficulty" name="difficulty"></select>
+        <button type="submit">Generate</button>
+        <button type="button" id="tutorial">Tutorial 1</button>
+      </form>
+
       <section class="play-area" aria-labelledby="level-name">
         <div class="puzzle">
           <h2 id="level-name">Tutorial 1</h2>
@@ -22,7 +31,7 @@
         </div>
 
         <aside class="controls" aria-label="Puzzle controls">
-          <p class="objective">Guide light to both targets.</p>
+          <p class="objective">Guide light to every target.</p>
           <dl class="inventory">
             <div><dt>Mirrors left</dt><dd id="mirrors"></dd></div>
             <div><dt>Splitters left</dt><dd id="splitters"></dd></div>

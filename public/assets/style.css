@@ -41,6 +41,15 @@ h1 {
 
 h2 { margin: 0 0 1rem; font-size: 1.35rem; }
 
+.generator {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .55rem;
+  margin-bottom: 1rem;
+}
+.generator input { width: 9rem; }
+
 .play-area {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(15rem, 19rem);
@@ -92,7 +101,7 @@ legend { padding: 0; margin-bottom: .4rem; font-weight: 600; }
 input[type="radio"] { margin: 0; accent-color: var(--accent); }
 .selectors { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .55rem; }
 
-select, button {
+input[type="text"], select, button {
   font: inherit;
   color: inherit;
   background: #243442;
