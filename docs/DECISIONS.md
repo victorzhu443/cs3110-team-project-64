@@ -261,6 +261,12 @@ yes in the group chat; their names then go in "Who agreed".
 - **Follow-up:** Alex writes the `notty`/`minttea` close-out note for the
   report (ALX-1).
 
+ALX-1 close-out note: The browser shell uses `js_of_ocaml` and
+`js_of_ocaml-compiler` to show RGB beams on a dark board with mouse and
+keyboard cell selection. The existing terminal game remains available.
+This approach leaves the terminal-library investigation deferred and
+adds no terminal UI library. The D31 register entry tracks formal sign-off.
+
 ### D32 — MS3 pieces: filter and one-sided mirror (changes D3)
 
 - **What:** `Types` gains a filter and a one-sided mirror. Prism and combiner
