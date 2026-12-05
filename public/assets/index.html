@@ -17,16 +17,22 @@
 
       <section class="play-area" aria-labelledby="level-name">
         <div class="puzzle">
+          <div class="tutorial-picker">
+            <label for="tutorial">Tutorial</label>
+            <select id="tutorial"></select>
+          </div>
           <h2 id="level-name">Tutorial 1</h2>
           <svg id="board" role="group" aria-label="Puzzle board"></svg>
         </div>
 
         <aside class="controls" aria-label="Puzzle controls">
-          <p class="objective">Guide light to both targets.</p>
+          <p class="objective">Guide light to every target.</p>
           <dl class="inventory">
             <div><dt>Mirrors left</dt><dd id="mirrors"></dd></div>
             <div><dt>Splitters left</dt><dd id="splitters"></dd></div>
             <div><dt>Moves</dt><dd id="moves"></dd></div>
+            <div id="filter-stock" hidden><dt>Filters left</dt><dd id="filters"></dd></div>
+            <div id="one-sided-stock" hidden><dt>One-sided mirrors left</dt><dd id="oneSided"></dd></div>
           </dl>
 
           <fieldset>
@@ -43,6 +49,8 @@
             <select id="piece">
               <option value="mirror">Mirror</option>
               <option value="splitter">Splitter</option>
+              <option value="filter">Filter</option>
+              <option value="one-sided">One-sided mirror</option>
             </select>
             <label for="orientation">Orientation</label>
             <select id="orientation">
@@ -50,6 +58,19 @@
               <option value="/">Slash (/)</option>
               <option value="|">Vertical (|)</option>
               <option value="\">Backslash (\)</option>
+            </select>
+            <label for="filter-color" hidden>Filter color</label>
+            <select id="filter-color" hidden></select>
+            <label for="face" hidden>Shiny face</label>
+            <select id="face" hidden>
+              <option value="N">North</option>
+              <option value="NE">Northeast</option>
+              <option value="E">East</option>
+              <option value="SE">Southeast</option>
+              <option value="S">South</option>
+              <option value="SW">Southwest</option>
+              <option value="W">West</option>
+              <option value="NW">Northwest</option>
             </select>
           </div>
 

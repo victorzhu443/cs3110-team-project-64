@@ -5,6 +5,9 @@ const board = document.getElementById("board");
 const status = document.getElementById("status");
 const piece = document.getElementById("piece");
 const orientation = document.getElementById("orientation");
+const filterColor = document.getElementById("filter-color");
+const face = document.getElementById("face");
+const tutorial = document.getElementById("tutorial");
 const reset = document.getElementById("reset");
 const size = 48;
 const gutter = 22;
@@ -46,11 +49,22 @@ function drawBeam(beam) {
     nextRow = (beam.row + nextRow) / 2;
     nextCol = (beam.col + nextCol) / 2;
   }
-  return svg("line", {
-    x1: center(beam.col), y1: center(beam.row),
-    x2: center(nextCol), y2: center(nextRow),
-    stroke: beam.color, class: "beam",
+  const line = (row1, col1, row2, col2, color) => svg("line", {
+    x1: center(col1), y1: center(row1),
+    x2: center(col2), y2: center(row2),
+    stroke: color, class: "beam",
   });
+  if (beam.color === beam.nextColor) {
+    return line(beam.row, beam.col, nextRow, nextCol, beam.color);
+  }
+  const midRow = (beam.row + nextRow) / 2;
+  const midCol = (beam.col + nextCol) / 2;
+  const group = svg("g");
+  group.append(
+    line(beam.row, beam.col, midRow, midCol, beam.color),
+    line(midRow, midCol, nextRow, nextCol, beam.nextColor),
+  );
+  return group;
 }
 
 function drawPiece(cell) {
@@ -81,11 +95,23 @@ function drawPiece(cell) {
         transform: `rotate(${angles[cell.orientation]} ${x} ${y})`,
         class: cell.kind,
       });
-    case "other":
+    case "filter":
       return svg("rect", {
-        x: x - 8, y: y - 8, width: 16, height: 16, rx: 3,
-        class: "piece-placeholder",
+        x: x - 11, y: y - 11, width: 22, height: 22, rx: 4,
+        fill: cell.color, "fill-opacity": 0.35,
+        stroke: cell.color === "#000000" ? "#b7c5d1" : cell.color, class: "filter",
       });
+    case "one-sided": {
+      const mirror = svg("g", {
+        class: "one-sided",
+        transform: `translate(${x} ${y}) rotate(${directions[cell.direction]})`,
+      });
+      mirror.append(
+        svg("line", { x1: -3, y1: -15, x2: -3, y2: 15, class: "mirror-back" }),
+        svg("line", { x1: 3, y1: -15, x2: 3, y2: 15, class: "mirror-front" }),
+      );
+      return mirror;
+    }
     default:
       return null;
   }
@@ -139,8 +165,12 @@ function render() {
   for (const field of ["mirrors", "splitters", "moves"]) {
     document.getElementById(field).textContent = view[field];
   }
-  status.textContent = view.won ? "You solved the level!" : view.message;
-  status.classList.toggle("won", view.won);
+  document.getElementById("filter-stock").hidden = view.filterColors.length === 0;
+  document.getElementById("one-sided-stock").hidden = !view.hasOneSided;
+  document.getElementById("filters").textContent = view.filters;
+  document.getElementById("oneSided").textContent = view.oneSided;
+  status.textContent = view.message || (view.won ? "You solved the level!" : "");
+  status.classList.toggle("won", view.won && !view.message);
 }
 
 function action() {
@@ -148,7 +178,31 @@ function action() {
 }
 
 function updateControls() {
-  piece.disabled = orientation.disabled = action() !== "place";
+  const placing = action() === "place";
+  piece.disabled = !placing;
+  for (const [control, relevant] of [
+    [orientation, piece.value === "mirror" || piece.value === "splitter"],
+    [filterColor, piece.value === "filter"],
+    [face, piece.value === "one-sided"],
+  ]) {
+    control.hidden = document.querySelector(`label[for="${control.id}"]`).hidden = !relevant;
+    control.disabled = !placing || !relevant;
+  }
+}
+
+function loadPieceChoices() {
+  piece.querySelector('[value="filter"]').hidden = view.filterColors.length === 0;
+  piece.querySelector('[value="one-sided"]').hidden = !view.hasOneSided;
+  filterColor.replaceChildren(...view.filterColors.map((color) => new Option(color, color)));
+  if (piece.selectedOptions[0].hidden) piece.value = "mirror";
+  updateControls();
+}
+
+function startLevel(next) {
+  view = next;
+  selected = { row: 0, col: 0 };
+  loadPieceChoices();
+  render();
 }
 
 function select(hit) {
@@ -160,13 +214,15 @@ function select(hit) {
 function play(hit) {
   if (view.won) return;
   select(hit);
-  view = api.act(action(), selected.row, selected.col, piece.value, orientation.value);
+  const setting = piece.value === "filter" ? filterColor : piece.value === "one-sided" ? face : orientation;
+  view = api.act(action(), selected.row, selected.col, piece.value, setting.value);
   render();
 }
 
 if (!api || api.loadError) {
   status.textContent = api?.loadError || "The game could not load.";
   reset.disabled = true;
+  tutorial.disabled = true;
 } else {
   board.addEventListener("click", (event) => {
     const hit = event.target.closest(".cell-hit");
@@ -193,12 +249,9 @@ if (!api || api.loadError) {
   document.querySelectorAll('input[name="action"]').forEach((input) => {
     input.addEventListener("change", updateControls);
   });
-  reset.addEventListener("click", () => {
-    view = api.reset();
-    selected = { row: 0, col: 0 };
-    render();
-  });
-  view = api.reset();
-  updateControls();
-  render();
+  piece.addEventListener("change", updateControls);
+  for (const { key, name } of api.tutorials) tutorial.add(new Option(name, key));
+  tutorial.addEventListener("change", () => startLevel(api.tutorial(tutorial.value)));
+  reset.addEventListener("click", () => startLevel(api.reset()));
+  startLevel(api.reset());
 }
