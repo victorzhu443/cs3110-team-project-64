@@ -501,20 +501,27 @@ let preset_seeds_are_used _ =
     Generator.all_difficulties
 
 (* A player can type any seed into the browser, not only 1 to 200. *)
-let preset_unusual_seeds _ =
-  List.iter
-    (fun d ->
-      List.iter
-        (fun seed -> ignore (build_ok (Preset d) seed))
-        [ 0; -1; -987654; 1_000_000_007; max_int; min_int ])
-    Generator.all_difficulties
-
 (* ---------- generate, through the real Level and Board ---------- *)
 
 let generate_ok ~seed ~difficulty =
   match Generator.generate ~seed ~difficulty with
   | Ok l -> l
   | Error e -> assert_failure (say seed (Generator.string_of_error e))
+
+(* Zero, negative and extreme seeds go through both [construct_preset] and
+   [generate], and the level is still named by its seed. *)
+let preset_unusual_seeds _ =
+  List.iter
+    (fun d ->
+      let word = String.lowercase_ascii (Generator.string_of_difficulty d) in
+      List.iter
+        (fun seed ->
+          ignore (build_ok (Preset d) seed);
+          assert_equal ~msg:(say seed "name") ~printer:Fun.id
+            (Printf.sprintf "generated-%s-%d" word seed)
+            (Level.name (generate_ok ~seed ~difficulty:d)))
+        [ 0; -1; -987654; 1_000_000_007; max_int; min_int ])
+    Generator.all_difficulties
 
 (* How the player holds a piece before placing it: the same kind, Horizontal
    (level.mli). *)
@@ -625,7 +632,8 @@ let preset_tests =
     "difficulty names" >:: difficulty_names;
     "presets: same seed gives the same level" >:: preset_same_seed_same_level;
     "presets: different seeds are used" >:: preset_seeds_are_used;
-    "presets: zero, negative and huge seeds work" >:: preset_unusual_seeds;
+    "presets and generate: zero, negative and huge seeds work"
+    >:: preset_unusual_seeds;
   ]
   @ List.concat_map preset_property_tests Generator.all_difficulties
 

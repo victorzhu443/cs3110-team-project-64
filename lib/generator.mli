@@ -52,7 +52,11 @@ type preset = {
       (** How many decoy walls are added on top of the [rows * cols / 10] walls
           every level gets (about one cell in ten). *)
 }
-(** The numbers that a {!difficulty} stands for. *)
+(** The numbers that a {!difficulty} stands for.
+
+    [preset] and {!construction} both have [rows] and [cols] fields. Outside
+    this module, [x.rows] on an unannotated [x] is read as a {!construction}'s,
+    so annotate a preset: [(p : Generator.preset).rows]. *)
 
 type construction = {
   rows : int;  (** The number of rows. *)
