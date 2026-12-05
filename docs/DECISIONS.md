@@ -257,6 +257,13 @@ yes in the group chat; their names then go in "Who agreed".
 - **Follow-up:** Alex writes the `notty`/`minttea` close-out note for the
   report (ALX-1).
 
+ALX-1 close-out: Alex confirmed the team's approval of the browser shell
+and its two direct OPAM dependencies, `js_of_ocaml` and
+`js_of_ocaml-compiler`. The browser gives colored beams a dark background
+and adds cell selection with the mouse or keyboard. The existing terminal
+game remains available, so the team closed the `notty`/`minttea`
+investigation without adding a terminal UI library.
+
 ### D32 — MS3 pieces: filter and one-sided mirror (changes D3)
 
 - **What:** `Types` gains a filter and a one-sided mirror. Prism and combiner
