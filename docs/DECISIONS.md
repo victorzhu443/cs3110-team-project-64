@@ -55,6 +55,7 @@ the current record.
 | D37 | The loop check holds cell, direction and color (changes D25; resolves the splitter loop question). | DECIDED |
 | D38 | Filter and one-sided mirror: constructor shapes, level characters, rotation, and no turning a filter. | PROPOSED |
 | D39 | Saved progress is plain text: a version line, then one line per solved level with its fewest moves and hints. | PROPOSED |
+| D40 | Generator difficulty presets (Easy, Medium, Hard), decoy walls off every beam, and `generate` reading its own text through `Level.of_string`. | DECIDED |
 
 ## Decisions since Nov 17
 
@@ -403,6 +404,39 @@ mirror's shapes in `Types` are part of AKS-1 and need every owner's yes (D19).
   the same progress, which keeps tests simple.
 - **Who decided:** Akshay, as Progress owner, Dec 5. Alex, who stores it in
   `localStorage` (ALX-2), to confirm.
+
+## Generator presets (SOH-1, merged Dec 5)
+
+### D40 — Difficulty presets, decoy walls and `generate`
+
+- **What:** `Generator` has three difficulties, each a fixed set of numbers
+  (`Generator.preset`):
+  - Easy: 6×6, 2 pieces, mirrors only, 2 decoy walls.
+  - Medium: 7×7, 3 pieces, mirrors and splitters, 4 decoy walls.
+  - Hard: 8×8, 4 pieces, mirrors and splitters, 6 decoy walls.
+
+  Decoy walls are added on top of the usual `rows * cols / 10` walls, only on
+  cells no beam of the solution passes through, so they never change the
+  solution. `generate ~seed ~difficulty` returns a `Level.t` by reading the
+  construction's own text with `Level.of_string`, so a generated level goes
+  through the same parser as a hand-made one. Its name is
+  `generated-<difficulty>-<seed>`. `construct ~seed ~rows ~cols` is unchanged:
+  every old seed and size gives the same level as in MS2.
+- **Alternatives:** 6×6 / 8×8 / 10×10 grids; letting the generator use any
+  number of pieces per difficulty; building the `Level.t` directly instead of
+  parsing the text; changing `construct`'s random draws when adding presets.
+- **Why:** Hard's size comes from the solver timing (VIC-6, and the second
+  laptop in SOH-1). The on-beam search solves 8×8 with four pieces in
+  milliseconds, but brute force doesn't finish, so 10×10 would make hints
+  unsafe in the browser. Decoys make a level less obvious without making it
+  harder to prove solvable. Parsing the text means the generator can't drift
+  from `docs/LEVEL-FORMAT.md`. Keeping `construct` fixed keeps the seeds named
+  in `docs/investigations/solver-timing.md` correct.
+- **Who decided:** Sohan, as generator owner, Nov 30 (PR #24). Reviewed and
+  approved by Alex and Akshay; merged Dec 5.
+- **Follow-up:** Hard with hints depends on the solver using on-beam pruning by
+  default (VIC-1/VIC-2). The unique-solution check (SOH-2) waits on
+  `Solver.count_solutions`.
 
 ## Still open
 
