@@ -18,20 +18,20 @@ the current record.
 |---|---|---|
 | D1 | Beams travel in eight directions in the shared type, as promised in MS1. The MS2 level only needs straight beams. | DECIDED |
 | D2 | A color is three on/off channels: red, green, blue. White is all three on. | DECIDED |
-| D3 | MS2 pieces: source, wall, target, mirror, splitter. Prism, filter and combiner wait for MS3 and appear in the report as proposed. | DECIDED; D32 proposes a change |
+| D3 | MS2 pieces: source, wall, target, mirror, splitter. Prism, filter and combiner wait for MS3 and appear in the report as proposed. | CHANGED by D32 |
 | D4 | The board hides its representation and is never changed in place. Every move returns a new board. | DECIDED |
 | D5 | Rules: a target lights only on an exact color match; a target absorbs the beam; a beam ends at the board edge. | CHANGED by D21 (targets no longer absorb) |
 | D6 | Level files are a plain-text grid written by hand, with no library. A bad file returns an error value, not an exception. | DECIDED |
 | D7 | Alex owns game state (current board, pieces left, move count, win check), as part of "game shell." It is testable without the screen. This is an addition to the MS1 responsibility table and is recorded as such in report section 03. | DECIDED |
 | D8 | The MS2 slice is exactly the MS1 "Where we'll start" text (section 6 of the plan). | DECIDED |
 | D9 | Sohan's generator in MS2: backwards construction plus a test over many seeds. Playing a generated level with `--seed` is a stretch goal. | DECIDED |
-| D10 | Screen for MS2: plain colored text and typed commands, no library. Whether `notty` or `minttea` is needed at all is open (O2). | DECIDED, with O2 open; D31 proposes a change |
+| D10 | Screen for MS2: plain colored text and typed commands, no library. Whether `notty` or `minttea` is needed at all is open (O2). | CHANGED by D31 (O2 resolved) |
 | D11 | Akshay creates the dune project as the first handoff on Wednesday, with Victor reviewing. Each owner then adds their own `.mli` with a stub so everything compiles. | DECIDED |
 | D12 | OUnit only. One test file per module. | DECIDED |
 | D13 | AI-written tests: the human works out expected answers by hand from the level drawing; solver answers are verified by running the tracer; agents never get expected values by running the code. | DECIDED (confirmed at the Nov 17 kickoff; addition in D23) |
 | D14 | The two-reviewer rule starts Wed Nov 18; the backup owner is always one of the two; reviews happen the same day; Victor protects `main`; agent rules go in `AGENTS.md`. | DECIDED |
 | D15 | No AI attribution on commits or pull requests. Agents raise this with their human before the first commit. AI use is disclosed in `AUTHORS.md`, `docs/AI-LOG.md` and the report. | DECIDED |
-| D16 | The eight existing co-author lines on Victor's Nov 2–4 commits: whether to remove them. Rewriting shared history is risky while MS1, which checks commit attribution, is ungraded (plan section 11). | OPEN (O4); D33 proposes an answer |
+| D16 | The eight existing co-author lines on Victor's Nov 2–4 commits: whether to remove them. Rewriting shared history is risky while MS1, which checks commit attribution, is ungraded (plan section 11). | DECIDED by D33 (O4 resolved) |
 | D17 | The game is called Lumen; the library is `lumen`. | DECIDED |
 | D18 | Pull requests are merged with an ordinary merge commit. | DECIDED |
 | D19 | The shared contract (plan section 5) is ratified with no edits and frozen for MS2. | DECIDED |
@@ -46,10 +46,10 @@ the current record.
 | D28 | The shape of the trace result, and tracing a grid without a board. | DECIDED |
 | D29 | The terminal uses a glyph per board cell and ANSI color, with a plain-text render option. | DECIDED |
 | D30 | The terminal takes a level path and ends the session on a win, quit, or end of input. | DECIDED |
-| D31 | MS3 front-end: the browser, through `js_of_ocaml`, with the terminal as a fallback. | PROPOSED (ANV-1) |
-| D32 | MS3 pieces: filter and one-sided mirror. Prism and combiner are cut. | PROPOSED (ANV-1) |
-| D33 | The Nov 2–4 commit history stays as it is. | PROPOSED (ANV-1) |
-| D34 | `gallery.yaml` sets `publish: true` if all five agree, and `false` otherwise. | PROPOSED (ANV-1) |
+| D31 | MS3 front-end: the browser, through `js_of_ocaml`, with the terminal as a fallback. | DECIDED |
+| D32 | MS3 pieces: filter and one-sided mirror. Prism and combiner are cut. | DECIDED |
+| D33 | The Nov 2–4 commit history stays as it is. | DECIDED |
+| D34 | `gallery.yaml` sets `publish: true`. | DECIDED |
 | D35 | Tracer rules for filters: keep the shared channels; stop with `Filtered_out` if none are left. | DECIDED |
 | D36 | Tracer rules for one-sided mirrors: the shiny face acts like a mirror; the back stops a beam with `Hit_mirror_back`. | DECIDED |
 | D37 | The loop check holds cell, direction and color (changes D25; resolves the splitter loop question). | DECIDED |
@@ -239,8 +239,8 @@ can be removed, an unsolved game tells the player how to recover.
 
 ## MS3 kickoff (ANV-1, Mon Nov 30)
 
-Anvi proposed D31–D34 on Nov 30. Each becomes DECIDED once all five owners say
-yes in the group chat; their names then go in "Who agreed".
+Anvi proposed D31–D34 on Nov 30. All five owners said yes in the group chat,
+so they are DECIDED.
 
 ### D31 — Browser front-end with `js_of_ocaml` (resolves O2; changes D10)
 
@@ -257,7 +257,8 @@ yes in the group chat; their names then go in "Who agreed".
 - **Why:** the game logic stays in OCaml and unchanged; a browser board shows
   colored beams clearly, which the terminal did not do for white; the team has
   used the A4 set-up before.
-- **Who agreed:** Anvi, Nov 30. The other owners sign off in the group chat.
+- **Who agreed:** all five owners (Akshay, Alex, Anvi, Sohan, Victor), in the
+  group chat by Dec 5. Sohan also said yes in review of #23.
 - **Follow-up:** Alex writes the `notty`/`minttea` close-out note for the
   report (ALX-1).
 
@@ -278,7 +279,8 @@ adds no terminal UI library. The D31 register entry tracks formal sign-off.
   hand-worked boards, tracer code and display work, and two fit the sprint. D21
   already mixes colors at targets, which covers much of what a combiner would
   add.
-- **Who agreed:** Anvi, Nov 30. The other owners sign off in the group chat.
+- **Who agreed:** all five owners (Akshay, Alex, Anvi, Sohan, Victor), in the
+  group chat by Dec 5. Sohan also said yes in review of #23.
 
 ### D33 — Leave the Nov 2–4 history as it is (resolves O4 and D16)
 
@@ -288,17 +290,19 @@ adds no terminal UI library. The D31 register entry tracks formal sign-off.
 - **Alternatives:** rewrite the history to remove the lines.
 - **Why:** a rewrite needs a force-push to the protected `main` and breaks
   every clone and open branch.
-- **Who agreed:** Anvi, Nov 30. Victor, as owner of O4, and the other owners
-  sign off in the group chat.
+- **Who agreed:** all five owners (Akshay, Alex, Anvi, Sohan, Victor), in the
+  group chat by Dec 5, Victor as owner of O4. Sohan also said yes in review of
+  #23.
 
 ### D34 — Gallery listing
 
-- **What:** `gallery.yaml` sets `publish: true` if all five owners agree. If
-  anyone objects, it sets `publish: false`. The flag's meaning is checked
-  against the MS3 handout before the file is drafted (ANV-4).
+- **What:** `gallery.yaml` sets `publish: true`; all five owners agreed. The
+  flag's meaning is checked against the MS3 handout before the file is drafted
+  (ANV-4).
 - **Alternatives:** `publish: false` without asking.
 - **Why:** the entry lists everyone's names, so every owner has a say.
-- **Who agreed:** Anvi, Nov 30. The other owners sign off in the group chat.
+- **Who agreed:** all five owners (Akshay, Alex, Anvi, Sohan, Victor), in the
+  group chat by Dec 5. Sohan also said yes in review of #23.
 
 ## MS3 tracer rules (ANV-2, Mon Nov 30)
 
@@ -386,8 +390,6 @@ mirror's shapes in `Types` are part of AKS-1 and need every owner's yes (D19).
 
 | # | Question | Owner | Needed by |
 |---|---|---|---|
-| O2 | Is `notty` or `minttea` needed at all? MS1 promised this investigation, so if it is dropped the report must say why. Alex's ALX-5 waits on it. D31 proposes an answer. | Anvi asks the advisor | As soon as possible |
-| O4 | Remove the eight co-author lines (D16)? D33 proposes an answer. | Victor; Anvi follows up | Before H1a, or after the MS1 grade |
 | O5 | Handout section 07, the rubric, the report template, the ZIP's required name | Anvi | Deferred while code gets started; before H6 (Sun Nov 22, 6pm) |
 | O9 | Which OPAM switch everyone builds with | Akshay, with Victor | H1a |
 | — | A splitter's branches share one loop check. Could a second branch of the same beam be wrongly cut off as a loop? Victor could not build a case where it happens (#6). **Resolved by D37.** | Anvi | ANV-8 follow-up |
