@@ -9,6 +9,8 @@ type piece =
   | Target of color
   | Mirror of orientation
   | Splitter of orientation
+  | Filter of color
+  | One_sided_mirror of dir
 
 let all_dirs = [ N; NE; E; SE; S; SW; W; NW ]
 
@@ -62,3 +64,5 @@ let string_of_piece = function
   | Target color -> "target " ^ string_of_color color
   | Mirror orientation -> "mirror " ^ string_of_orientation orientation
   | Splitter orientation -> "splitter " ^ string_of_orientation orientation
+  | Filter color -> "filter " ^ string_of_color color
+  | One_sided_mirror dir -> "one-sided mirror " ^ string_of_dir dir

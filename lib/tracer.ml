@@ -3,7 +3,14 @@ open Types
 type segment = { at : pos; entered : dir; dir : dir; color : color }
 
 type ending = { last : pos; heading : dir; beam_color : color; reason : stop }
-and stop = Left_board | Hit_wall | Hit_mirror_edge | Looped
+
+and stop =
+  | Left_board
+  | Hit_wall
+  | Hit_mirror_edge
+  | Filtered_out
+  | Hit_mirror_back
+  | Looped
 
 type result = {
   segments : segment list;
@@ -48,6 +55,31 @@ let reflect (o : orientation) (d : dir) : dir =
   in
   dir_of_delta dr' dc'
 
+(** [black] is a beam with no channel on: no light at all. *)
+let black : color = { r = false; g = false; b = false }
+
+(** [filter_through f c] is what is left of a beam of color [c] after a filter
+    of color [f]: each channel is on only if it is on in both (D35). *)
+let filter_through (f : color) (c : color) : color =
+  { r = f.r && c.r; g = f.g && c.g; b = f.b && c.b }
+
+(** [line_across f] is the line a one-sided mirror lies along when its shiny
+    face points [f]: the line at right angles to [f] (D36). *)
+let line_across (f : dir) : orientation =
+  match f with
+  | N | S -> Horizontal
+  | E | W -> Vertical
+  | NE | SW -> Backslash
+  | NW | SE -> Slash
+
+(** [facing d f] compares a beam heading [d] with a shiny face pointing [f]. It
+    is negative when the beam heads against the face, so it comes from the shiny
+    side; positive when it heads the same way, so it comes from behind; and zero
+    when it runs along the mirror's line. *)
+let facing (d : dir) (f : dir) : int =
+  let dr, dc = delta d and fr, fc = delta f in
+  (dr * fr) + (dc * fc)
+
 (** [mix a b] is the color made by two beams together: each channel is on if it
     is on in either beam. *)
 let mix (a : color) (b : color) : color =
@@ -71,10 +103,12 @@ let trace_grid ~(rows : int) ~(cols : int) ~(cell_at : pos -> piece option) :
      through it so far. *)
   let arrivals : (pos, color) Hashtbl.t = Hashtbl.create 16 in
   (* A beam is in a loop when it is about to enter a cell travelling the same
-     way as before. The table is per source: two different sources crossing one
-     cell alike is not a loop, but a splitter's own branch coming back around
-     is. *)
-  let visited : (pos * dir, unit) Hashtbl.t = Hashtbl.create 64 in
+     way, in the same color, as a beam from its source did before (D37). The
+     table is per source: two different sources crossing one cell alike is not
+     a loop, but a splitter's own branch coming back around is. The color is
+     part of the key so that a branch of another color is not cut off where a
+     different-colored branch went first. *)
+  let visited : (pos * dir * color, unit) Hashtbl.t = Hashtbl.create 64 in
   let record_segment at entered dir color =
     segments := { at; entered; dir; color } :: !segments
   in
@@ -86,7 +120,7 @@ let trace_grid ~(rows : int) ~(cols : int) ~(cell_at : pos -> piece option) :
      on its own beam. [emit] leaves a cell in a direction; [halt] ends the beam
      in the cell it is in. *)
   let rec walk ~(first : bool) (p : pos) (d : dir) (c : color) : unit =
-    Hashtbl.replace visited (p, d) ();
+    Hashtbl.replace visited (p, d, c) ();
     match if first then None else cell_at p with
     | Some Wall -> halt p d c Hit_wall
     | Some (Target _) ->
@@ -105,11 +139,23 @@ let trace_grid ~(rows : int) ~(cols : int) ~(cell_at : pos -> piece option) :
            leaves. *)
         if reflected <> d then emit p d reflected c
     | Some (Source _) | None -> emit p d d c
-  and emit (p : pos) (entered : dir) (out : dir) (c : color) : unit =
-    record_segment p entered out c;
+    | Some (Filter f) ->
+        (* The filter's cell shows the color that arrived; the new color
+           starts in the next cell. With nothing left, the beam stops. *)
+        let out = filter_through f c in
+        if out = black then halt p d c Filtered_out else emit ~shown:c p d d out
+    | Some (One_sided_mirror f) ->
+        let side = facing d f in
+        if side > 0 then halt p d c Hit_mirror_back
+        else if side = 0 then halt p d c Hit_mirror_edge
+        else emit p d (reflect (line_across f) d) c
+  and emit ?shown (p : pos) (entered : dir) (out : dir) (c : color) : unit =
+    (* [shown] is the color to record in this cell, when it differs from the
+       color [c] the beam leaves in. *)
+    record_segment p entered out (Option.value shown ~default:c);
     let next = step p out in
     if not (in_bounds next) then record_ending p out c Left_board
-    else if Hashtbl.mem visited (next, out) then record_ending p out c Looped
+    else if Hashtbl.mem visited (next, out, c) then record_ending p out c Looped
     else walk ~first:false next out c
   and halt (p : pos) (d : dir) (c : color) (reason : stop) : unit =
     record_segment p d d c;

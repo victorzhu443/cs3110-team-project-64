@@ -55,6 +55,10 @@ let piece_glyph color targets pos = function
       colorize color ~dim:(not lit) required (if lit then "*" else "o")
   | Mirror orientation -> string_of_orientation orientation
   | Splitter orientation -> splitter_glyph orientation
+  (* Placeholder (AKS-2) so the build passes. Alex picks the real glyphs in
+     ALX-3. *)
+  | Filter passes -> colorize color ~dim:false passes "F"
+  | One_sided_mirror _ -> "D"
 
 let inventory = function
   | [] -> "none"

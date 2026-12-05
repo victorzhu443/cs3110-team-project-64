@@ -175,6 +175,8 @@ let target_spot grid (e : Tracer.ending) =
     | Tracer.Left_board -> Some e.last
     | Tracer.Hit_wall -> Some (step e.last (opposite e.heading))
     | Tracer.Hit_mirror_edge | Tracer.Looped -> None
+    (* The generator places no filters or one-sided mirrors yet (ANV-3). *)
+    | Tracer.Filtered_out | Tracer.Hit_mirror_back -> None
   in
   match cell with
   | Some p when not (Grid.mem p grid) -> Some (p, e.beam_color)
@@ -235,7 +237,7 @@ let to_text ~name rows cols grid solution =
     | Some (Source _) -> 'A'
     | Some (Target c) -> letter_of c
     (* Never in a generated level's fixed pieces. *)
-    | Some (Mirror _ | Splitter _) -> '.'
+    | Some (Mirror _ | Splitter _ | Filter _ | One_sided_mirror _) -> '.'
   in
   let row r = String.init cols (fun col -> char_at { row = r; col }) in
   let source_lines =
