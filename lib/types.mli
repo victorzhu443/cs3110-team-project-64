@@ -26,6 +26,13 @@ type piece =
   | Target of color  (** Lit only by a beam of exactly this color. *)
   | Mirror of orientation  (** Reflects a beam. *)
   | Splitter of orientation  (** Sends a beam two ways. *)
+  | Filter of color
+      (** Passes only the channels a beam shares with this color. It has no
+          orientation, so it acts the same from every direction. *)
+  | One_sided_mirror of dir
+      (** A mirror with one shiny face, pointing in [dir]. It lies across that
+          direction: a face pointing [N] or [S] lies along [-], [NE] or [SW]
+          along [\ ], [E] or [W] along [|], and [SE] or [NW] along [/]. *)
 
 val all_dirs : dir list
 (** [all_dirs] is the eight directions, clockwise starting from [N]. *)
@@ -48,5 +55,7 @@ val string_of_orientation : orientation -> string
 val string_of_piece : piece -> string
 (** [string_of_piece p] is the lowercase piece name followed by its attributes
     separated by spaces. Sources include direction then color, targets include
-    color, and mirrors and splitters include their orientation symbol. For
-    example, ["source NE red"], ["target blue"], and ["mirror /"]. *)
+    color, mirrors and splitters include their orientation symbol, filters
+    include their color, and one-sided mirrors include the direction their shiny
+    face points. For example, ["source NE red"], ["target blue"], ["mirror /"],
+    ["filter cyan"], and ["one-sided mirror SE"]. *)

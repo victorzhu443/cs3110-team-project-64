@@ -23,6 +23,9 @@ let rotations (p : piece) : piece list =
   | Mirror o -> List.map (fun o' -> Mirror o') (cycle_from o)
   | Splitter o -> List.map (fun o' -> Splitter o') (cycle_from o)
   | Source _ | Wall | Target _ -> [ p ]
+  (* Placeholder (AKS-2) so the build passes: the new pieces are not turned
+     yet. Victor replaces this in VIC-2. *)
+  | Filter _ | One_sided_mirror _ -> [ p ]
 
 (** [has_duplicate ps] is whether [ps] holds the same position twice. The search
     removes a cell once it is used, which is only sound if no cell is listed

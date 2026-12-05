@@ -92,7 +92,54 @@ a = target red
 | 8×8 hand-drawn | 4 | every cell | 7 992 750 | 60.000 | **not finished** |
 | 8×8 hand-drawn | 4 | on a beam | 348 | 0.003 | found |
 
-Sohan's numbers from a second laptop (SOH-5) go in a second table here.
+### A second laptop (MS2 SOH-5, re-checked for MS3 SOH-1)
+
+Sohan re-ran the harness unchanged on Nov 22, at commit `cc4538a` (#17): Apple
+M4, 16 GB, macOS 27.0.1, OCaml 5.3.0, dune 3.24.2. One trace of the tutorial
+board costs **3.5 µs**.
+
+| level | pieces | search | traces | CPU s | result |
+|---|---|---|---|---|---|
+| 6×6 seed 1 | 2 | every cell | 16 | 0.000 | found |
+| 6×6 seed 1 | 2 | on a beam | 124 | 0.001 | found |
+| 6×6 seed 2 | 2 | every cell | 6 048 | 0.023 | found |
+| 6×6 seed 2 | 2 | on a beam | 4 | 0.000 | found |
+| 6×6 seed 3 | 3 | every cell | 1 035 088 | 3.558 | found |
+| 6×6 seed 3 | 3 | on a beam | 170 | 0.001 | found |
+| 6×6 seed 5 | 3 | every cell | 353 418 | 1.234 | found |
+| 6×6 seed 5 | 3 | on a beam | 1 710 | 0.007 | found |
+| 6×6 hand-drawn | 4 | every cell | 1 783 264 | 6.380 | found |
+| 6×6 hand-drawn | 4 | on a beam | 132 | 0.001 | found |
+| 8×8 seed 4 | 2 | every cell | 16 272 | 0.098 | found |
+| 8×8 seed 4 | 2 | on a beam | 28 | 0.000 | found |
+| 8×8 seed 5 | 2 | every cell | 17 920 | 0.104 | found |
+| 8×8 seed 5 | 2 | on a beam | 30 | 0.000 | found |
+| 8×8 seed 1 | 3 | every cell | 88 454 | 0.537 | found |
+| 8×8 seed 1 | 3 | on a beam | 140 | 0.001 | found |
+| 8×8 seed 2 | 3 | every cell | 3 724 998 | 23.747 | found |
+| 8×8 seed 2 | 3 | on a beam | 2 720 | 0.022 | found |
+| 8×8 hand-drawn | 4 | every cell | 10 121 155 | 60.000 | **not finished** |
+| 8×8 hand-drawn | 4 | on a beam | 348 | 0.003 | found |
+
+- **The traces match.** On the 19 searches that finished, the trace counts are
+  the same as in the first table and every answer is the same, as they should
+  be: the search is deterministic and the same seed gives the same level. The
+  search that hit the cap got further (10.1 million traces against 8.0 million)
+  because each trace is faster here.
+- **The times are 22 to 26 % lower** on every brute-force search that finished
+  and took 0.1 s or more. An earlier run on the same laptop, with other builds
+  running, gave times within 16 % of these.
+- **The conclusion does not change.** Brute force is fine on 6×6, takes 24 s on
+  8×8 seed 2 and does not finish 8×8 with four mirrors; on-beam pruning solves
+  every level in under 0.03 s.
+- **Re-checked on Nov 30 at `59613bf`**, the start of MS3, on the same laptop
+  with the commands under "Reproducing". `Solver`, `Tracer`, `Board` and
+  `Generator` had not changed since `cc4538a`. The trace counts match on all 19
+  searches that finished, and every brute-force time is within 3 % of this
+  table (8×8 seed 2: 24.2 s). The four-mirror 8×8 search hit the cap again,
+  after 10.0 million traces. The single-trace figure came out at 5.8 µs that
+  time. It is one short measurement taken just after the build, so the search
+  times, which average over millions of traces, are the numbers to rely on.
 
 ## What the numbers say
 

@@ -234,6 +234,8 @@ let kind = function
   | Source _ -> "source"
   | Wall -> "wall"
   | Target _ -> "target"
+  | Filter _ -> "filter"
+  | One_sided_mirror _ -> "one-sided mirror"
 
 let solve_tutorial () =
   let l = tutorial () in

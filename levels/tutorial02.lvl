@@ -1,0 +1,10 @@
+name: Tutorial 2: Mixing colors
+pieces: mirror
+
+A...
+....
+B..a
+
+A = source E red
+B = source E blue
+a = target magenta

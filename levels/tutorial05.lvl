@@ -1,0 +1,12 @@
+name: Tutorial 5: Putting it together
+pieces: filter-red one-sided
+
+A....
+.....
+...a.
+.....
+...B.
+
+A = source E white
+B = source N blue
+a = target magenta
