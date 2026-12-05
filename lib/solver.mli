@@ -27,11 +27,14 @@
       [?candidates], [None] means no assignment of those pieces to those cells
       satisfies [solved]. With a [?candidates] that drops cells, [None] means
       only that no assignment among the cells it offered does.
-    - {!solve} is exhaustive without that qualification. It prunes to the cells
-      a beam reaches, because that is much cheaper, but a pruned [None] is never
-      its answer: the every-cell search runs as well. [None] from {!solve}
-      therefore still means that no placement of those pieces on the empty cells
-      of that board lights every target. *)
+    - {!solve} is exhaustive over {i cells} without that qualification. It
+      prunes to the cells a beam reaches, but a pruned [None] is never its
+      answer: the every-cell search runs as well, so [None] from {!solve} means
+      that no placement on any empty cell of that board lights every target. The
+      qualification that does remain is over {i forms}, not cells: the search
+      tries the forms {!rotations} offers, and that function does not yet know a
+      one-sided mirror's eight facings. On a board stocking one, [None] means
+      only that no arrangement in the facing the level supplied it in works. *)
 
 type placement = {
   piece : Types.piece;  (** The piece, in the orientation it is placed in. *)
@@ -53,7 +56,7 @@ val rotations : Types.piece -> Types.piece list
     turn, so {!Board.rotate} refuses it with [Cannot_rotate] and one form is the
     whole truth. A one-sided mirror does have eight, since {!Board.rotate} turns
     its shiny face [N] to [NE] and on round; this function has not been taught
-    them yet and returns one form for it, which is the AKS-2 placeholder VIC-2b
+    them yet and returns one form for it, which is the AKS-2 placeholder VIC-2
     replaces. Until then the search can only try a one-sided mirror in the
     facing the level stocked it in. *)
 
@@ -135,10 +138,20 @@ val solve : Board.t -> Types.piece list -> placement list option
 
     Cost is {!search}'s, twice over in the worst case, and the every-cell pass
     is what bounds it: the tutorial level, with 36 empty cells and a splitter
-    and a mirror to place, is at most 36 × 35 × 16 traces, about 20 000. The
-    pruned pass is the cheap one, since a handful of cells lie on a beam rather
-    than 36, so a board it solves costs a small fraction of that; a board with
-    no solution costs the pruned pass and then the full 20 000. *)
+    and a mirror to place, is at most 36 × 35 × 16 traces, about 20 000. A board
+    with no solution pays the pruned pass and then that full amount, but the
+    pruned pass is cheap in absolute terms — a handful of cells lie on a beam
+    rather than 36 — so the overhead is a fraction of a percent. On the hardest
+    boards in [docs/investigations/solver-timing.md] it turns seconds into
+    milliseconds.
+
+    It is not always cheaper, and the same tables show it: on the 6x6 level
+    generated from seed 1 the every-cell search stumbles onto an answer in 16
+    traces while the pruned pass takes 124, because pruning pays a trace of its
+    own on every call to decide what to offer. Pruning is a large win on a hard
+    board and a small loss on a lucky one. What it never does is change whether
+    an answer exists — only which one comes back first, and how long that takes.
+    A caller that needs a {i particular} solution must not rely on which. *)
 
 (** {1 Questions a board can be asked}
 
