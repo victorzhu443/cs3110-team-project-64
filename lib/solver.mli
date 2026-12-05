@@ -23,10 +23,15 @@
     - Every piece given is placed, each in a cell of its own.
     - Only cells from [slots] are used.
     - A piece that can be rotated is tried in each of its orientations.
-    - The search is exhaustive {i over the cells it is offered}: with the
-      default [?candidates], [None] means no assignment of those pieces to those
-      cells satisfies [solved]. With a [?candidates] that drops cells, [None]
-      means only that no assignment among the cells it offered does. *)
+    - {!search} is exhaustive {i over the cells it is offered}: with its default
+      [?candidates], [None] means no assignment of those pieces to those cells
+      satisfies [solved]. With a [?candidates] that drops cells, [None] means
+      only that no assignment among the cells it offered does.
+    - {!solve} is exhaustive without that qualification. It prunes to the cells
+      a beam reaches, because that is much cheaper, but a pruned [None] is never
+      its answer: the every-cell search runs as well. [None] from {!solve}
+      therefore still means that no placement of those pieces on the empty cells
+      of that board lights every target. *)
 
 type placement = {
   piece : Types.piece;  (** The piece, in the orientation it is placed in. *)
@@ -38,14 +43,19 @@ val rotations : Types.piece -> Types.piece list
 (** [rotations p] is every form the player can rotate [p] into, [p] included and
     first.
 
-    A mirror or a splitter has four, one per {!Types.orientation}. Every other
-    piece has one: a source, a wall and a target are part of the level, not
-    pieces the player turns.
+    A mirror or a splitter has four, one per {!Types.orientation}. The order is
+    {!Board.rotate}'s cycle — [Horizontal], [Backslash], [Vertical], [Slash] —
+    begun at the piece's own orientation, so trying the forms in order is the
+    same as pressing rotate repeatedly, and a search over them is deterministic.
 
-    The order is {!Board.rotate}'s cycle — [Horizontal], [Backslash],
-    [Vertical], [Slash] — begun at the piece's own orientation, so trying the
-    forms in order is the same as pressing rotate repeatedly, and a search over
-    them is deterministic. *)
+    Every other piece has one form here. A source, a wall and a target are part
+    of the level, not pieces the player turns. A filter has no direction to
+    turn, so {!Board.rotate} refuses it with [Cannot_rotate] and one form is the
+    whole truth. A one-sided mirror does have eight, since {!Board.rotate} turns
+    its shiny face [N] to [NE] and on round; this function has not been taught
+    them yet and returns one form for it, which is the AKS-2 placeholder VIC-2b
+    replaces. Until then the search can only try a one-sided mirror in the
+    facing the level stocked it in. *)
 
 val search :
   ?candidates:(placement list -> Types.pos list -> Types.pos list) ->
@@ -70,19 +80,21 @@ val search :
     and it must return a subset of [remaining_slots]; returning fewer is what
     makes the search fast, and returning cells outside that list is a
     programming error that is silently ignored. The default tries every
-    remaining cell, which is correct but slow. Once [Tracer] exists this is
-    where "only the cells a beam actually passes through" goes, which is the
-    pruning the MS1 proposal promised.
+    remaining cell, which is correct but slow. "Only the cells a beam actually
+    passes through" is the pruning the MS1 proposal promised, and it is what
+    {!solve} passes here; because that hook can drop a cell a solution needs,
+    {!solve} pairs it with the every-cell search rather than trusting it alone.
 
     Placing [k] pieces among [n] cells is {m O(n^k)} in the worst case, times
     the cost of [solved]. Pieces are placed in the order given and are not
     compared, so [k] identical pieces are tried in all [k!] orders and the same
     arrangement is handed to [solved] that many times. Two mirrors therefore
-    cost twice what they need to, three cost six times. Harmless for MS2, but
-    the counts in [docs/investigations/solver-timing.md] carry that factor, and
-    skipping repeats is the cheapest speed-up available after pruning. See
-    [docs/investigations/solver-timing.md] (VIC-6) for what that means in
-    practice on 6x6 and 8x8 boards.
+    cost twice what they need to, three cost six times. The counts in
+    [docs/investigations/solver-timing.md] carry that factor. Pruning, the
+    speed-up measured there, is now what {!solve} passes as [?candidates];
+    skipping the repeated orders is the next one going spare, and the search
+    still does not do it. See [docs/investigations/solver-timing.md] (VIC-6) for
+    what that costs in practice on 6x6 and 8x8 boards.
 
     @raise Invalid_argument if [slots] holds a repeated position. *)
 
@@ -91,19 +103,178 @@ val apply : Board.t -> placement list -> (Board.t, Board.error) result
     {!Board.place}. [b] itself is unchanged. Errors are {!Board.place}'s, for
     the first placement that fails: [Out_of_bounds]; [Occupied] if the cell
     holds a piece or an earlier placement already took it; [Not_placeable] if
-    the piece is not a mirror or a splitter. *)
+    the piece is not one of the four kinds a player may place — a mirror, a
+    splitter, a filter or a one-sided mirror ({!Board.place}). *)
 
 val solve : Board.t -> Types.piece list -> placement list option
 (** [solve b pieces] is [Some ps] where [apply b ps] succeeds and every target
     of the resulting board is lit, as {!Tracer.trace} reports it, or [None] if
     no way of placing [pieces] on the empty cells of [b] does that.
 
-    It is {!search} over [Board.empty_cells b] with the default [?candidates],
-    so it is exhaustive, deterministic, and returns the placements in the order
-    of [pieces], each in the orientation it must be placed in. A board whose
-    targets are all lit before anything is placed is solved by [pieces = []],
-    giving [Some []]. A piece that {!Board.place} refuses (a source, a wall or a
-    target) can never be placed, so the answer is then [None].
+    It is {!search} over [Board.empty_cells b], deterministic, and returns the
+    placements in the order of [pieces], each in the orientation it must be
+    placed in. A board whose targets are all lit before anything is placed is
+    solved by [pieces = []], giving [Some []]. A piece that {!Board.place}
+    refuses (a source, a wall or a target) can never be placed, so the answer is
+    then [None].
 
-    Cost is {!search}'s: the tutorial level, with 36 empty cells and a splitter
-    and a mirror to place, is at most 36 × 35 × 16 traces, about 20 000. *)
+    It searches twice. The first pass passes a [?candidates] offering only the
+    cells a beam currently passes through, since nowhere else can a piece change
+    the light; the second, which runs whenever the first returns [None], is the
+    plain every-cell search. The pruning is an optimisation that cannot change
+    the answer: a solution the first pass finds is a real solution, because
+    [solved] judged a complete placement; and a solution it misses is found by
+    the pass after it.
+
+    The second pass is not a safety net for odd boards, and leaving it out would
+    be a bug rather than a speed-up. Every piece given is placed, so a solution
+    may have to park a piece somewhere harmless — on a cell no beam reaches —
+    and the pruning hook will never offer such a cell, whatever order the pieces
+    come in. Reordering the pieces does not fix that; running the every-cell
+    search does.
+
+    Cost is {!search}'s, twice over in the worst case, and the every-cell pass
+    is what bounds it: the tutorial level, with 36 empty cells and a splitter
+    and a mirror to place, is at most 36 × 35 × 16 traces, about 20 000. The
+    pruned pass is the cheap one, since a handful of cells lie on a beam rather
+    than 36, so a board it solves costs a small fraction of that; a board with
+    no solution costs the pruned pass and then the full 20 000. *)
+
+(** {1 Questions a board can be asked}
+
+    {!solve} answers "how does this come out?". The three values below answer
+    the three questions the UI and the generator ask instead: what should the
+    player do next, how many ways are there, and is this board already lost.
+    Each is a search over exactly the placements {!solve} considers, so each
+    inherits the guarantees above.
+
+    Two of them are capped, because they answer while a player waits. The budget
+    is a number of {i traces}, meaning complete placements judged, which is the
+    unit of every figure in [docs/investigations/solver-timing.md] and so the
+    unit the numbers were read off in. The partial boards {!solve}'s pruning
+    traces on the way are not traces in that sense and are not counted.
+    {!count_solutions} is not capped: its answer is an [int], with no room in it
+    to say "I ran out", so [?limit] is the only thing that stops it early.
+
+    An answer that claims {i absence} — [`Dead_end], or a {!count_solutions}
+    result below [?limit] — is made only after a search over every empty cell
+    has finished. Pruning to the cells a beam reaches can skip a cell a solution
+    needs, so a pruned search that found nothing is not evidence of anything;
+    where the answer is a claim of absence, the every-cell search is what makes
+    it. {!hint} may lean on pruning freely, because what it reports is a
+    solution it found and never the absence of one. *)
+
+val hint : Board.t -> Types.piece list -> placement option
+(** [hint b pieces] is [Some p], where [p] is the first placement of some
+    solution to [b] with [pieces] — the placement of the first piece of [pieces]
+    in a list {!solve} could have returned — or [None] if there is no such
+    solution.
+
+    A hint is part of a real solution, never merely a plausible-looking move:
+    the whole assignment is found before its first placement is handed back, so
+    following a hint cannot leave the player on a board that no longer solves.
+    Which solution is drawn from is {!solve}'s order, both of its passes
+    included: inside the budget, [hint b pieces] is the first placement of
+    whatever [solve b pieces] returns. So the hint for a board and a list of
+    pieces is the same every time it is asked for.
+
+    A board whose targets are already lit is solved by [pieces = []] and so
+    gives [None] too: there is a solution, but it has no first placement.
+
+    [None] is not proof that the board is lost. The search is capped at
+    {b 50 000 traces} — there is no argument to change it, because no caller
+    needs one — so [None] means only that no solution was found inside that
+    budget; on a hard board a solution may exist and go unfound. Ask
+    {!is_dead_end} whether a board is actually lost — that is the value whose
+    whole purpose is to tell the difference, and it says [`Unknown] rather than
+    guessing.
+
+    The budget is what makes a hint cheap enough to offer on every click. A
+    board that has a solution is usually answered far below it, because the
+    pruned pass finds one quickly — the pruned figures in
+    [docs/investigations/solver-timing.md] are in the hundreds and low
+    thousands. A board that has none spends the whole budget, which at the
+    microseconds a trace costs there is a fraction of a second. That is the
+    right trade for a value that only ever reports what it found. *)
+
+val count_solutions : ?limit:int -> Board.t -> Types.piece list -> int
+(** [count_solutions b pieces] is how many distinct solutions [b] has with
+    [pieces] — how many of the placement lists {!solve} would accept there are,
+    each putting every piece on an empty cell of its own with every target lit.
+
+    Two solutions are distinct when some cell holds a different piece, or holds
+    the same piece turned a different way. Order is not a difference: two
+    identical mirrors swapped between the same pair of cells are one solution,
+    not two, even though {!search} as written reaches that arrangement twice.
+    Counting the permutations would mean a board with two mirrors could never
+    come out unique, which would make the whole function useless to the
+    generator. Orientation, on the other hand, is a difference even when it
+    changes nothing: a mirror that lights the same targets in two of its forms
+    yields two distinct solutions.
+
+    [?limit] stops the search early. For a [limit] of [1] or more the result is
+    never greater than it, and a result equal to [limit] means "at least
+    [limit]", with the rest of the search abandoned; below [limit] the number is
+    exact and not an estimate. [~limit:2] is therefore the cheap way to ask
+    whether a solution is unique — [0], [1] and [2] read as none, exactly one,
+    and more than one — and it is the only affordable way to ask it on an 8x8
+    board. The default is no limit, which counts every solution and costs the
+    full {!search}. A [?limit] below [1] is [0], without searching at all.
+
+    Nothing else bounds it. There is no trace budget: a count that gave up would
+    be a wrong number rather than an admission, and an [int] has no way to admit
+    anything. The walk is over every empty cell, with no pruning, because "fewer
+    than [limit]" is a claim that no further solution exists and pruning to the
+    cells a beam reaches can hide one. [?limit] is therefore the only thing that
+    makes this affordable, and a caller that cannot afford an unbounded count
+    must pass one. *)
+
+val is_dead_end :
+  ?max_steps:int ->
+  Board.t ->
+  Types.piece list ->
+  [ `Dead_end | `Solvable | `Unknown ]
+(** [is_dead_end b pieces] is [`Dead_end] if no placement of [pieces] on [b]
+    lights every target, [`Solvable] if some placement does, and [`Unknown] if
+    the search spent [max_steps] before it could tell which. A board whose
+    targets are already lit is [`Solvable] with [pieces = []], so long as the
+    budget allows one call of the goal test.
+
+    [`Unknown] is not evidence either way. It says only that the question went
+    unanswered inside the budget: the board may well be solvable and it may well
+    be lost. It must not be shown to the player as a warning and must not be
+    read as reassurance; the honest reading is "ask again with a larger
+    [max_steps]". That is why the answer is a three-way variant and not a
+    [bool]: there is no boolean that could tell the truth here.
+
+    [max_steps] counts traces — complete placements judged, not seconds — so the
+    answer is fixed by [b], [pieces] and the budget alone. Two runs of the same
+    call agree, a slow machine and a fast one agree, and a test may assert that
+    a particular board and budget give [`Unknown]. A wall-clock budget would
+    have none of those properties.
+
+    The default is {b 20 000 traces}, the tightest of the budgets here because
+    this is the question asked after every move the player makes rather than on
+    a click. It buys a decision in a fraction of a second, and that is the
+    constraint it is chosen for.
+
+    {b What that budget can and cannot answer.} [`Solvable] is cheap and almost
+    always available: the pruned pass finds a solution in hundreds of traces on
+    the boards measured in [docs/investigations/solver-timing.md]. [`Dead_end]
+    is not, because proving it needs the every-cell pass to {i finish}, and
+    {!solve}'s own estimate above puts a board of 36 empty cells with two pieces
+    at about 20 000 traces on its own. So [`Dead_end] is reachable on a small
+    board, and on any board once the player is down to their last piece or two —
+    where the count is a few hundred — and on a full-sized board with several
+    pieces still in hand the honest answer is [`Unknown]. A caller that wants a
+    warning it can rely on should ask when few pieces remain, which is also when
+    being stuck is worth warning about. Raising the budget far enough to change
+    this would cost a visible pause after every move: the every-cell figures in
+    that document run to millions of traces.
+
+    The budget covers the whole question, both of {!solve}'s passes together, so
+    [`Dead_end] is returned only once the every-cell pass has finished inside
+    it. That is the point: the pruned pass alone misses any solution that parks
+    a piece off every beam, and reporting such a board as [`Dead_end] would be a
+    wrong answer shown to the player. If the budget runs out in either pass the
+    answer is [`Unknown]. *)
