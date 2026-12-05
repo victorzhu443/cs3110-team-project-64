@@ -19,7 +19,6 @@ let cell_data board light pos =
     | Ok (Board.Fixed piece | Board.Placed piece) -> (
         let label = string_of_piece piece in
         match piece with
-        | Wall -> ("wall", "", "", "", false, label)
         | Source (direction, color) ->
             ( "source",
               color_hex color,
@@ -35,7 +34,11 @@ let cell_data board light pos =
             ("mirror", "", "", string_of_orientation orientation, false, label)
         | Splitter orientation ->
             ("splitter", "", "", string_of_orientation orientation, false, label)
-        )
+        | other ->
+            (* New pieces keep their Types label until they get their SVG
+               artwork in ALX-3. *)
+            let kind = if other = Wall then "wall" else "other" in
+            (kind, "", "", "", false, label))
   in
   obj
     [|
@@ -67,9 +70,7 @@ let game_data ~name ~message game =
   let stops =
     List.filter
       (fun (ending : Tracer.ending) ->
-        match ending.reason with
-        | Hit_wall | Hit_mirror_edge -> true
-        | Left_board | Looped -> false)
+        match ending.reason with Left_board | Looped -> false | _ -> true)
       traced.endings
   in
   let draws_outgoing (segment : Tracer.segment) =

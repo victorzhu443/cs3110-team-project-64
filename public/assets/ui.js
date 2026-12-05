@@ -81,6 +81,11 @@ function drawPiece(cell) {
         transform: `rotate(${angles[cell.orientation]} ${x} ${y})`,
         class: cell.kind,
       });
+    case "other":
+      return svg("rect", {
+        x: x - 8, y: y - 8, width: 16, height: 16, rx: 3,
+        class: "piece-placeholder",
+      });
     default:
       return null;
   }
