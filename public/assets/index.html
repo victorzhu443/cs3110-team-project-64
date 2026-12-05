@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lumen</title>
+    <link rel="stylesheet" href="style.css">
+    <script defer src="main.js"></script>
+    <script defer src="ui.js"></script>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="page-header">
+        <h1>Lumen</h1>
+        <button type="button" id="reset">Restart</button>
+      </header>
+
+      <section class="play-area" aria-labelledby="level-name">
+        <div class="puzzle">
+          <h2 id="level-name">Tutorial 1</h2>
+          <svg id="board" role="group" aria-label="Puzzle board"></svg>
+        </div>
+
+        <aside class="controls" aria-label="Puzzle controls">
+          <p class="objective">Guide light to both targets.</p>
+          <dl class="inventory">
+            <div><dt>Mirrors left</dt><dd id="mirrors"></dd></div>
+            <div><dt>Splitters left</dt><dd id="splitters"></dd></div>
+            <div><dt>Moves</dt><dd id="moves"></dd></div>
+          </dl>
+
+          <fieldset>
+            <legend>Action</legend>
+            <div class="actions">
+              <label><input type="radio" name="action" value="place" checked> Place</label>
+              <label><input type="radio" name="action" value="rotate"> Rotate</label>
+              <label><input type="radio" name="action" value="remove"> Remove</label>
+            </div>
+          </fieldset>
+
+          <div class="selectors">
+            <label for="piece">Piece</label>
+            <select id="piece">
+              <option value="mirror">Mirror</option>
+              <option value="splitter">Splitter</option>
+            </select>
+            <label for="orientation">Orientation</label>
+            <select id="orientation">
+              <option value="-">Horizontal (-)</option>
+              <option value="/">Slash (/)</option>
+              <option value="|">Vertical (|)</option>
+              <option value="\">Backslash (\)</option>
+            </select>
+          </div>
+
+          <p class="interaction">Pick an action, then select a cell. On the keyboard, use arrow keys and Enter.</p>
+          <p id="status" role="status" aria-atomic="true"></p>
+        </aside>
+      </section>
+    </main>
+  </body>
+</html>
