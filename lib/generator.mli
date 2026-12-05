@@ -159,5 +159,8 @@ val generate : seed:int -> difficulty:difficulty -> (Level.t, error) result
     gives the error [e] on the construction's text. *)
 
 val string_of_error : error -> string
-(** [string_of_error e] is a sentence describing [e], suitable to show a player.
-*)
+(** [string_of_error e] is a sentence describing [e], suitable to show a player:
+    it starts with a capital letter and ends with a full stop. For
+    [Invalid_size (rows, cols)] it names [rows], [cols], {!min_size} and
+    {!max_size}; for [Gave_up n] it names [n]; for [Unreadable_text le] it
+    contains [Level.string_of_error le]. *)

@@ -335,6 +335,91 @@ let size_tests =
     "accepts a non-square board" >:: accepts_size ~seeds:(first 20) 5 9;
   ]
 
+(* ---------- Error messages ---------- *)
+
+(* [contains s sub] is whether [sub] occurs in [s]. *)
+let contains s sub =
+  let n = String.length s and k = String.length sub in
+  let rec go i = i + k <= n && (String.sub s i k = sub || go (i + 1)) in
+  go 0
+
+(* Every rule here is stated in generator.mli's comment on [string_of_error]. *)
+let is_sentence what msg =
+  assert_bool (what ^ ": empty message") (msg <> "");
+  assert_bool
+    (what ^ ": does not start with a capital: " ^ msg)
+    ('A' <= msg.[0] && msg.[0] <= 'Z');
+  assert_bool
+    (what ^ ": does not end with a full stop: " ^ msg)
+    (msg.[String.length msg - 1] = '.')
+
+let mentions what msg parts =
+  List.iter
+    (fun part ->
+      assert_bool
+        (Printf.sprintf "%s: %S does not mention %s" what msg part)
+        (contains msg part))
+    parts
+
+let invalid_size_message _ =
+  List.iter
+    (fun (rows, cols) ->
+      let msg = Generator.string_of_error (Invalid_size (rows, cols)) in
+      let what = Printf.sprintf "Invalid_size (%d, %d)" rows cols in
+      is_sentence what msg;
+      mentions what msg
+        (List.map string_of_int
+           [ rows; cols; Generator.min_size; Generator.max_size ]))
+    [ (3, 6); (6, 21); (0, 0); (-3, 6); (25, 37) ]
+
+(* The message is the one [construct] actually returns for a bad size, not
+   just the one built by hand above. *)
+let invalid_size_message_from_construct _ =
+  match Generator.construct ~seed:1 ~rows:3 ~cols:99 with
+  | Error e ->
+      let msg = Generator.string_of_error e in
+      is_sentence "construct 3x99" msg;
+      mentions "construct 3x99" msg [ "3"; "99" ]
+  | Ok _ -> assert_failure "accepted a 3x99 board"
+
+let gave_up_message _ =
+  List.iter
+    (fun n ->
+      let msg = Generator.string_of_error (Gave_up n) in
+      let what = Printf.sprintf "Gave_up %d" n in
+      is_sentence what msg;
+      mentions what msg [ string_of_int n ])
+    [ Generator.max_attempts; 1; 7 ]
+
+let unreadable_text_message _ =
+  List.iter
+    (fun le ->
+      let msg = Generator.string_of_error (Unreadable_text le) in
+      let inner = Level.string_of_error le in
+      is_sentence "Unreadable_text" msg;
+      assert_bool
+        (Printf.sprintf "%S does not contain the level's message %S" msg inner)
+        (contains msg inner))
+    [ Level.Missing_name; Level.No_source; Level.Ragged_grid 4 ]
+
+let messages_differ _ =
+  let msgs =
+    List.map Generator.string_of_error
+      [ Invalid_size (3, 6); Gave_up 3; Unreadable_text Level.No_target ]
+  in
+  assert_equal ~msg:"two errors give the same message" ~printer:string_of_int 3
+    (List.length (List.sort_uniq compare msgs))
+
+let error_tests =
+  [
+    "Invalid_size message" >:: invalid_size_message;
+    "Invalid_size message from construct"
+    >:: invalid_size_message_from_construct;
+    "Gave_up message" >:: gave_up_message;
+    "Unreadable_text message" >:: unreadable_text_message;
+    "different errors, different messages" >:: messages_differ;
+  ]
+
 (* ---------- Difficulty presets ---------- *)
 
 (* The numbers Sohan chose for MS3 (SOH-1), written out here from that choice,
@@ -436,7 +521,7 @@ let generate_ok ~seed ~difficulty =
 let in_hand = function
   | Mirror _ -> Mirror Horizontal
   | Splitter _ -> Splitter Horizontal
-  | (Source _ | Wall | Target _) as p -> p
+  | p -> p
 
 let for_each_generated d check =
   List.iter
@@ -552,6 +637,6 @@ let suite =
            "same seed gives the same level" >:: same_seed_same_level;
            "different seeds are used" >:: seeds_are_used;
          ]
-       @ size_tests @ preset_tests
+       @ size_tests @ error_tests @ preset_tests
 
 let () = run_test_tt_main suite
