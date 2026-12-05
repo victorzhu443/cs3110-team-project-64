@@ -1,6 +1,19 @@
 open Types
 
-type error = Invalid_size of int * int | Gave_up of int
+type error =
+  | Invalid_size of int * int
+  | Gave_up of int
+  | Unreadable_text of Level.error
+
+type difficulty = Easy | Medium | Hard
+
+type preset = {
+  rows : int;
+  cols : int;
+  pieces : int;
+  splitters : bool;
+  decoys : int;
+}
 
 type construction = {
   rows : int;
@@ -21,6 +34,31 @@ let string_of_error = function
          between %d and %d."
         rows cols min_size max_size
   | Gave_up n -> Printf.sprintf "No valid level was found after %d tries." n
+  | Unreadable_text e ->
+      "The generated level could not be read back: " ^ Level.string_of_error e
+
+(* ---------- Difficulty presets ---------- *)
+
+let all_difficulties = [ Easy; Medium; Hard ]
+
+let string_of_difficulty = function
+  | Easy -> "Easy"
+  | Medium -> "Medium"
+  | Hard -> "Hard"
+
+let difficulty_of_string s =
+  let s = String.lowercase_ascii (String.trim s) in
+  List.find_opt
+    (fun d -> String.lowercase_ascii (string_of_difficulty d) = s)
+    all_difficulties
+
+(* The numbers Sohan chose for MS3 (SOH-1). Hard's 8x8 with four pieces is the
+   largest case in docs/investigations/solver-timing.md that the pruned search
+   still solves in milliseconds. *)
+let preset = function
+  | Easy -> { rows = 6; cols = 6; pieces = 2; splitters = false; decoys = 2 }
+  | Medium -> { rows = 7; cols = 7; pieces = 3; splitters = true; decoys = 4 }
+  | Hard -> { rows = 8; cols = 8; pieces = 4; splitters = true; decoys = 6 }
 
 (* ---------- What a generated level is made of ---------- *)
 
@@ -44,6 +82,8 @@ let source_colors =
    generator only places diagonal pieces. The player can still rotate them. *)
 let player_pieces =
   [| Mirror Slash; Mirror Backslash; Splitter Slash; Splitter Backslash |]
+
+let mirrors_only = [| Mirror Slash; Mirror Backslash |]
 
 (* About one cell in ten is a wall. *)
 let wall_count rows cols = rows * cols / 10
@@ -112,7 +152,7 @@ let rec add_walls rng rows cols grid n =
 
 (* Place [n] player pieces, one at a time, each on an empty cell that a beam
    currently passes through. Returns the grid and the placements in order. *)
-let rec add_pieces rng rows cols grid placed n =
+let rec add_pieces rng rows cols kinds grid placed n =
   if n = 0 then Some (grid, List.rev placed)
   else
     let cells =
@@ -121,9 +161,9 @@ let rec add_pieces rng rows cols grid placed n =
         (beam_cells (trace rows cols grid))
     in
     let* p = pick_list rng cells in
-    let piece = pick rng player_pieces in
-    add_pieces rng rows cols (Grid.add p piece grid) ((p, piece) :: placed)
-      (n - 1)
+    let piece = pick rng kinds in
+    add_pieces rng rows cols kinds (Grid.add p piece grid)
+      ((p, piece) :: placed) (n - 1)
 
 (* Where a beam's path ends, and so where its target goes: the last cell on the
    board for a beam that runs off the edge, and the cell before the wall for a
@@ -225,26 +265,68 @@ let to_text ~name rows cols grid solution =
     @ List.init rows row @ [ "" ] @ source_lines @ target_lines)
   ^ "\n"
 
+(* ---------- Decoy walls ---------- *)
+
+(* Add [n] walls on cells that are empty and that no beam passes through once
+   the solution is in place. The beams never enter those cells, so the walls
+   cannot change how the solution traces; [passes_checks] confirms it anyway. *)
+let add_decoys rng rows cols level_grid solution n =
+  let full =
+    List.fold_left (fun g (p, piece) -> Grid.add p piece g) level_grid solution
+  in
+  let lit = beam_cells (trace rows cols full) in
+  let rec go grid n =
+    if n = 0 then Some grid
+    else
+      let free =
+        List.filter
+          (fun p -> not (Grid.mem p grid || List.mem p lit))
+          (empty_cells rows cols full)
+      in
+      let* p = pick_list rng free in
+      go (Grid.add p Wall grid) (n - 1)
+  in
+  go level_grid n
+
 (* ---------- One attempt ---------- *)
+
+(* What one call of [attempt] is asked to build. [construct] uses 2 or 3 pieces
+   of any kind and no decoys; a preset fixes the count, the kinds and the
+   decoys. *)
+type recipe = {
+  min_n : int;
+  max_n : int;
+  kinds : piece array;
+  decoy_count : int;
+  name : string;
+}
 
 (* Each random draw is its own [let] so the draws happen in a fixed order.
    OCaml does not promise the order in which a function's arguments are
-   evaluated. *)
-let attempt rng ~seed ~rows ~cols =
+   evaluated. With no decoys the draws are exactly those of the MS2 generator,
+   so [construct] gives the same level for a seed as it did in MS2 (the levels
+   in docs/investigations/solver-timing.md). *)
+let attempt rng ~rows ~cols recipe =
   let* source_cell = pick_list rng (all_cells rows cols) in
   let dir = pick rng source_dirs in
   let color = pick rng source_colors in
   let base = Grid.singleton source_cell (Source (dir, color)) in
   let* base = add_walls rng rows cols base (wall_count rows cols) in
-  let n = min_pieces + Random.State.int rng (max_pieces - min_pieces + 1) in
-  let* with_pieces, solution = add_pieces rng rows cols base [] n in
+  let n =
+    recipe.min_n + Random.State.int rng (recipe.max_n - recipe.min_n + 1)
+  in
+  let* with_pieces, solution =
+    add_pieces rng rows cols recipe.kinds base [] n
+  in
   let* spots = target_spots with_pieces (trace rows cols with_pieces) in
   let level_grid =
     List.fold_left (fun g (p, c) -> Grid.add p (Target c) g) base spots
   in
+  let* level_grid =
+    add_decoys rng rows cols level_grid solution recipe.decoy_count
+  in
   if not (passes_checks rows cols level_grid solution) then None
   else
-    let name = Printf.sprintf "generated-%d-%dx%d" seed rows cols in
     Some
       {
         rows;
@@ -252,21 +334,50 @@ let attempt rng ~seed ~rows ~cols =
         (* [Grid.bindings] is sorted by row, then column: reading order. *)
         fixed = Grid.bindings level_grid;
         solution;
-        text = to_text ~name rows cols level_grid solution;
+        text = to_text ~name:recipe.name rows cols level_grid solution;
       }
 
 (* ---------- Public functions ---------- *)
+
+(* Up to [max_attempts] tries from one random state made from [seed]. *)
+let run ~seed ~rows ~cols recipe =
+  let rng = Random.State.make [| seed |] in
+  let rec loop tries =
+    if tries = max_attempts then Error (Gave_up max_attempts)
+    else
+      match attempt rng ~rows ~cols recipe with
+      | Some c -> Ok c
+      | None -> loop (tries + 1)
+  in
+  loop 0
 
 let construct ~seed ~rows ~cols =
   let ok_size n = min_size <= n && n <= max_size in
   if not (ok_size rows && ok_size cols) then Error (Invalid_size (rows, cols))
   else
-    let rng = Random.State.make [| seed |] in
-    let rec loop tries =
-      if tries = max_attempts then Error (Gave_up max_attempts)
-      else
-        match attempt rng ~seed ~rows ~cols with
-        | Some c -> Ok c
-        | None -> loop (tries + 1)
-    in
-    loop 0
+    run ~seed ~rows ~cols
+      {
+        min_n = min_pieces;
+        max_n = max_pieces;
+        kinds = player_pieces;
+        decoy_count = 0;
+        name = Printf.sprintf "generated-%d-%dx%d" seed rows cols;
+      }
+
+let construct_preset ~seed ~difficulty =
+  let p = preset difficulty in
+  run ~seed ~rows:p.rows ~cols:p.cols
+    {
+      min_n = p.pieces;
+      max_n = p.pieces;
+      kinds = (if p.splitters then player_pieces else mirrors_only);
+      decoy_count = p.decoys;
+      name =
+        Printf.sprintf "generated-%s-%d"
+          (String.lowercase_ascii (string_of_difficulty difficulty))
+          seed;
+    }
+
+let generate ~seed ~difficulty =
+  Result.bind (construct_preset ~seed ~difficulty) (fun c ->
+      Result.map_error (fun e -> Unreadable_text e) (Level.of_string c.text))
