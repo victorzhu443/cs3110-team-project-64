@@ -46,6 +46,7 @@ the current record.
 | D28 | The shape of the trace result, and tracing a grid without a board. | DECIDED |
 | D29 | The terminal uses a glyph per board cell and ANSI color, with a plain-text render option. | DECIDED |
 | D30 | The terminal takes a level path and ends the session on a win, quit, or end of input. | DECIDED |
+| D39 | Saved progress is plain text: a version line, then one line per solved level with its fewest moves and hints. | PROPOSED |
 | D31 | MS3 front-end: the browser, through `js_of_ocaml`, with the terminal as a fallback. | PROPOSED (ANV-1) |
 | D32 | MS3 pieces: filter and one-sided mirror. Prism and combiner are cut. | PROPOSED (ANV-1) |
 | D33 | The Nov 2–4 commit history stays as it is. | PROPOSED (ANV-1) |
@@ -289,6 +290,24 @@ yes in the group chat; their names then go in "Who agreed".
 - **Alternatives:** `publish: false` without asking.
 - **Why:** the entry lists everyone's names, so every owner has a say.
 - **Who agreed:** Anvi, Nov 30. The other owners sign off in the group chat.
+
+### D39 — Saved progress format (AKS-3)
+
+- **What:** `Progress.to_string` writes the line `lumen-progress 1`, then one
+  line per solved level, sorted by key: the level's key, a tab, the fewest
+  moves, a tab, the fewest hints. A level is solved when it has a line. The UI
+  chooses the keys, for example `tutorial01` or `seed 42 hard`. The fewest
+  moves and fewest hints are kept apart, so they can come from different wins.
+  `Progress.of_string` returns an error value for a bad header, a bad line or
+  a repeated level, and never raises.
+- **Alternatives:** JSON, which needs a library or a hand-written parser; one
+  line per win, which grows without limit; keeping only the bests from the
+  single win with fewest moves.
+- **Why:** plain text needs no library in the browser build, and the version
+  line lets a later format be told apart. Sorting makes the text the same for
+  the same progress, which keeps tests simple.
+- **Who decided:** Akshay, as Progress owner, Dec 5. Alex, who stores it in
+  `localStorage` (ALX-2), to confirm.
 
 ## Still open
 
