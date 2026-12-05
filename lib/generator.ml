@@ -195,7 +195,7 @@ let to_text ~name rows cols grid solution =
     | Some (Source _) -> 'A'
     | Some (Target c) -> letter_of c
     (* Never in a generated level's fixed pieces. *)
-    | Some (Mirror _ | Splitter _) -> '.'
+    | Some (Mirror _ | Splitter _ | Filter _ | One_sided_mirror _) -> '.'
   in
   let row r = String.init cols (fun col -> char_at { row = r; col }) in
   let source_lines =

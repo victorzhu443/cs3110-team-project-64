@@ -27,8 +27,10 @@ type error =
       (** The cell is empty or holds a fixed piece, so there is nothing the
           player can rotate or remove there. *)
   | Not_placeable of piece
-      (** Players may only place mirrors and splitters, not sources, walls, or
-          targets. *)
+      (** Players may only place mirrors, splitters, filters and one-sided
+          mirrors, not sources, walls, or targets. *)
+  | Cannot_rotate of pos
+      (** The player piece here is a filter, which has no direction to turn. *)
 
 val string_of_error : error -> string
 (** [string_of_error e] is a short sentence describing [e], suitable to show a
@@ -60,14 +62,17 @@ val place : t -> pos -> piece -> (t, error) result
 (** [place b p pc] is [b] with the player piece [pc] at [p]. Any empty cell is
     allowed, including the cell right in front of a source. Errors:
     [Out_of_bounds]; [Occupied] if the cell is not empty; [Not_placeable] if
-    [pc] is not a [Mirror] or [Splitter]. *)
+    [pc] is not a [Mirror], [Splitter], [Filter] or [One_sided_mirror]. *)
 
 val rotate : t -> pos -> (t, error) result
 (** [rotate b p] is [b] with the player piece at [p] turned 45 degrees
-    clockwise. Orientations cycle [Horizontal] to [Backslash] to [Vertical] to
-    [Slash] and back to [Horizontal], so four rotations return a piece to where
-    it started. Errors: [Out_of_bounds]; [Not_player_piece] if the cell is empty
-    or holds a fixed piece. *)
+    clockwise. A mirror or splitter cycles [Horizontal] to [Backslash] to
+    [Vertical] to [Slash] and back to [Horizontal], so four rotations return it
+    to where it started. A one-sided mirror's shiny face turns [N] to [NE] to
+    [E] and on round to [NW], then back to [N], so it takes eight rotations; the
+    line it lies along turns the same way as a mirror's. Errors:
+    [Out_of_bounds]; [Not_player_piece] if the cell is empty or holds a fixed
+    piece; [Cannot_rotate] if the player piece is a filter. *)
 
 val remove : t -> pos -> (t, error) result
 (** [remove b p] is [b] with the player piece at [p] taken off, leaving the cell
