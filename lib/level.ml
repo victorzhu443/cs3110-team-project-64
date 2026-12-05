@@ -238,6 +238,82 @@ let of_string text =
   else if Board.targets board = [] then Error No_target
   else Ok { name; board; pieces }
 
+(* ---------- Writing a level back out ---------- *)
+
+let word_of_piece = function
+  | Mirror _ -> "mirror"
+  | Splitter _ -> "splitter"
+  | One_sided_mirror _ -> "one-sided"
+  | Filter c -> "filter-" ^ string_of_color c
+  (* Cannot happen: [parse_pieces] only makes the four kinds above. *)
+  | (Source _ | Wall | Target _) as p ->
+      invalid_arg ("Level.to_string: " ^ string_of_piece p ^ " in pieces")
+
+let legend_text (c, piece) =
+  match piece with
+  | Source (d, col) ->
+      Printf.sprintf "%c = source %s %s" c (string_of_dir d)
+        (string_of_color col)
+  | Target col -> Printf.sprintf "%c = target %s" c (string_of_color col)
+  | Filter col -> Printf.sprintf "%c = filter %s" c (string_of_color col)
+  | One_sided_mirror d -> Printf.sprintf "%c = one-sided %s" c (string_of_dir d)
+  | Mirror _ | Splitter _ | Wall -> invalid_arg "Level.to_string: legend"
+
+let source_chars = List.init 26 (fun i -> Char.chr (Char.code 'A' + i))
+let target_chars = List.init 26 (fun i -> Char.chr (Char.code 'a' + i))
+let digit_chars = [ '1'; '2'; '3'; '4'; '5'; '6'; '7'; '8'; '9'; '0' ]
+
+let to_string l =
+  let rows = Board.rows l.board and cols = Board.cols l.board in
+  let fixed p =
+    match Board.get l.board p with Ok (Board.Fixed pc) -> Some pc | _ -> None
+  in
+  (* [legend] holds each letter given out so far, most recent first. *)
+  let legend = ref [] in
+  let letter pool piece =
+    match List.find_opt (fun (_, pc) -> pc = piece) !legend with
+    | Some (c, _) -> c
+    | None -> (
+        match List.filter (fun c -> not (List.mem_assoc c !legend)) pool with
+        | c :: _ ->
+            legend := (c, piece) :: !legend;
+            c
+        | [] -> invalid_arg "Level.to_string: too many kinds of fixed piece")
+  in
+  let char_at p =
+    match fixed p with
+    | None -> '.'
+    | Some Wall -> '#'
+    | Some (Mirror Slash) -> '/'
+    | Some (Mirror Backslash) -> '\\'
+    | Some (Mirror Horizontal) -> '-'
+    | Some (Mirror Vertical) -> '|'
+    | Some (Source _ as pc) -> letter source_chars pc
+    | Some (Target _ as pc) -> letter target_chars pc
+    | Some ((Filter _ | One_sided_mirror _) as pc) -> letter digit_chars pc
+    (* Cannot happen: no grid character stands for a fixed splitter. *)
+    | Some (Splitter _) -> invalid_arg "Level.to_string: fixed splitter"
+  in
+  let grid =
+    List.init rows (fun row ->
+        String.init cols (fun col -> char_at { row; col }))
+  in
+  let in_pool pool (c, _) = List.mem c pool in
+  let entries = List.rev !legend in
+  let legend_lines =
+    List.concat_map
+      (fun pool -> List.filter (in_pool pool) entries)
+      [ source_chars; target_chars; digit_chars ]
+  in
+  let pieces =
+    String.concat "" (List.map (fun p -> " " ^ word_of_piece p) l.pieces)
+  in
+  String.concat "\n"
+    ([ "name: " ^ l.name; "pieces:" ^ pieces; "" ]
+    @ grid @ [ "" ]
+    @ List.map legend_text legend_lines)
+  ^ "\n"
+
 let load path =
   match In_channel.with_open_text path In_channel.input_all with
   | text -> of_string text

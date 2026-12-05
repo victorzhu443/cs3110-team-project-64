@@ -54,6 +54,20 @@ val of_string : string -> (t, error) result
 (** [of_string s] is the level described by the text [s]. Errors: every
     constructor of [error] except [File_error]. *)
 
+val to_string : t -> string
+(** [to_string l] is [l] written in the level file format, so that
+    [of_string (to_string l)] is a level with the same name, pieces and board as
+    [l]. The text has a [name:] line, a [pieces:] line, a blank line, the grid,
+    a blank line and the legend. Fixed pieces of the same kind and color share
+    one letter or digit, given out in reading order: sources from [A], targets
+    from [a], filters and one-sided mirrors from [1] (then [0]). The text may
+    differ from the file [l] was read from.
+
+    Raises [Invalid_argument] if [l] needs more than 26 kinds of source, 26
+    kinds of target, or 10 kinds of filter and one-sided mirror together. A
+    level made by [of_string] never does, since each kind there already had its
+    own letter or digit. *)
+
 val load : string -> (t, error) result
 (** [load path] reads the file at [path] and is [of_string] of its contents.
     Errors: [File_error] if the file cannot be read, otherwise as [of_string].

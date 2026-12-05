@@ -346,9 +346,139 @@ let new_piece_tests =
         "name: X\npieces:\nAa\nA = filter red\na = target red" );
   ]
 
+(* ---------- Writing a level (AKS-3) and the built-in tutorials (AKS-4) ----------
+   Expected values worked out from level.mli and LEVEL-FORMAT.md, not by
+   running the code. *)
+
+(* [same_level a b] checks the name, the pieces and every cell. *)
+let same_level a b =
+  assert_equal ~printer:Fun.id (Level.name a) (Level.name b);
+  assert_equal (Level.pieces a) (Level.pieces b);
+  let ba = Level.board a and bb = Level.board b in
+  assert_equal ~printer:string_of_int (Board.rows ba) (Board.rows bb);
+  assert_equal ~printer:string_of_int (Board.cols ba) (Board.cols bb);
+  for row = 0 to Board.rows ba - 1 do
+    for col = 0 to Board.cols ba - 1 do
+      assert_equal (cell ba (pos row col)) (cell bb (pos row col))
+    done
+  done
+
+let round_trip text =
+  let l = ok (Level.of_string text) in
+  same_level l (ok (Level.of_string (Level.to_string l)))
+
+let tutorial_text key =
+  match Tutorials.text key with
+  | Some t -> t
+  | None -> assert_failure ("no tutorial " ^ key)
+
+let every_kind =
+  "name: Every kind\n\
+   pieces: one-sided filter-yellow splitter mirror\n\
+   A/\\-|#\n\
+   1.2.3a\n\
+   1 = filter cyan\n\
+   2 = one-sided NE\n\
+   3 = filter cyan\n\
+   A = source S green\n\
+   a = target green\n"
+
+let writer_tests =
+  [
+    ( "to_string writes tutorial01 with one letter per kind" >:: fun _ ->
+      assert_equal ~printer:Fun.id
+        "name: Tutorial 1\n\
+         pieces: splitter mirror\n\n\
+         ......#\n\
+         A......\n\
+         .......\n\
+         .#.....\n\
+         ...a..#\n\
+         .....a.\n\n\
+         A = source E white\n\
+         a = target white\n"
+        (Level.to_string (tutorial ())) );
+    ( "to_string gives digits to filters and one-sided mirrors" >:: fun _ ->
+      assert_equal ~printer:Fun.id
+        "name: Every kind\n\
+         pieces: one-sided filter-yellow splitter mirror\n\n\
+         A/\\-|#\n\
+         1.2.1a\n\n\
+         A = source S green\n\
+         a = target green\n\
+         1 = filter cyan\n\
+         2 = one-sided NE\n"
+        (Level.to_string (ok (Level.of_string every_kind))) );
+    ( "to_string with no pieces" >:: fun _ ->
+      assert_equal ~printer:Fun.id
+        "name: X\npieces:\n\nA.a\n\nA = source E red\na = target red\n"
+        (Level.to_string
+           (ok
+              (Level.of_string
+                 "name: X\npieces:\nA.a\nA = source E red\na = target red"))) );
+    ( "round trip: tutorial01 file" >:: fun _ ->
+      round_trip (tutorial_text "tutorial01") );
+    ("round trip: every kind of piece" >:: fun _ -> round_trip every_kind);
+    ("round trip: the small level" >:: fun _ -> round_trip small);
+    ( "round trip: every tutorial" >:: fun _ ->
+      List.iter (fun (_, t) -> round_trip t) Tutorials.all );
+    ( "to_string is stable" >:: fun _ ->
+      let once = Level.to_string (ok (Level.of_string every_kind)) in
+      assert_equal ~printer:Fun.id once
+        (Level.to_string (ok (Level.of_string once))) );
+  ]
+
+let tutorials_tests =
+  [
+    ( "five tutorials in order" >:: fun _ ->
+      assert_equal
+        [ "tutorial01"; "tutorial02"; "tutorial03"; "tutorial04"; "tutorial05" ]
+        Tutorials.keys );
+    ( "unknown key" >:: fun _ ->
+      assert_equal None (Tutorials.text "tutorial06");
+      assert_equal None (Tutorials.level "tutorial06") );
+    ( "every tutorial reads, with its name" >:: fun _ ->
+      let name key =
+        match Tutorials.level key with
+        | Some (Ok l) -> Level.name l
+        | Some (Error e) -> assert_failure (Level.string_of_error e)
+        | None -> assert_failure key
+      in
+      assert_equal ~printer:(String.concat "; ")
+        [
+          "Tutorial 1";
+          "Tutorial 2: Mixing colors";
+          "Tutorial 3: Filters";
+          "Tutorial 4: One-sided mirrors";
+          "Tutorial 5: Putting it together";
+        ]
+        (List.map name Tutorials.keys) );
+    ( "the bundled tutorial01 matches the file" >:: fun _ ->
+      same_level (tutorial ())
+        (ok (Level.of_string (tutorial_text "tutorial01"))) );
+    ( "tutorial pieces" >:: fun _ ->
+      let pieces key =
+        Level.pieces (ok (Level.of_string (tutorial_text key)))
+      in
+      assert_equal [ Mirror Horizontal ] (pieces "tutorial02");
+      assert_equal [ Filter red ] (pieces "tutorial03");
+      assert_equal [ One_sided_mirror N ] (pieces "tutorial04");
+      assert_equal [ Filter red; One_sided_mirror N ] (pieces "tutorial05") );
+    ( "tutorial03 has a fixed green filter" >:: fun _ ->
+      let b = Level.board (ok (Level.of_string (tutorial_text "tutorial03"))) in
+      assert_equal (Board.Fixed (Filter green)) (cell b (pos 0 2)) );
+    ( "tutorials 1 and 2 are solvable" >:: fun _ ->
+      List.iter
+        (fun key ->
+          let l = ok (Level.of_string (tutorial_text key)) in
+          assert_bool (key ^ " has no solution")
+            (Solver.solve (Level.board l) (Level.pieces l) <> None))
+        [ "tutorial01"; "tutorial02" ] );
+  ]
+
 let suite =
   "test suite for level"
   >::: tutorial_tests @ reading_tests @ generator_tests @ error_tests
-       @ new_piece_tests
+       @ new_piece_tests @ writer_tests @ tutorials_tests
 
 let () = run_test_tt_main suite
