@@ -55,6 +55,36 @@ let test_remove_returns_inventory_orientation _ =
   let removed = assert_ok (Game.apply placed (Remove first_cell)) in
   assert_state removed [ Mirror Horizontal ] 2 true
 
+(* One one-sided mirror in hand; the source and target are on row 1, out of
+   the way of the cell used. *)
+let start_one_sided () =
+  "name: One-sided test\n\
+   pieces: one-sided\n\
+   ...\n\
+   A.a\n\
+   A = source E white\n\
+   a = target white\n" |> Level.of_string |> assert_ok |> Game.start
+
+let pieces_printer ps = String.concat ", " (List.map string_of_piece ps)
+
+let test_place_one_sided_any_way _ =
+  let placed =
+    assert_ok
+      (Game.apply (start_one_sided ()) (Place (pos 0 1, One_sided_mirror NE)))
+  in
+  assert_equal ~printer:pieces_printer [] (Game.pieces_left placed);
+  assert_equal (Ok (Board.Placed (One_sided_mirror NE)))
+    (Board.get (Game.board placed) (pos 0 1))
+
+let test_remove_one_sided_restocks_n _ =
+  let placed =
+    assert_ok
+      (Game.apply (start_one_sided ()) (Place (pos 0 1, One_sided_mirror SE)))
+  in
+  let removed = assert_ok (Game.apply placed (Remove (pos 0 1))) in
+  assert_equal ~printer:pieces_printer [ One_sided_mirror N ]
+    (Game.pieces_left removed)
+
 let test_parse_valid _ =
   assert_equal
     (Ok (Game.Move (Place (first_cell, Mirror Slash))))
@@ -75,6 +105,10 @@ let () =
            "rotating and removing count as moves" >:: test_rotate_and_remove;
            "removing restores the inventory orientation"
            >:: test_remove_returns_inventory_orientation;
+           "a one-sided mirror can be placed facing any way"
+           >:: test_place_one_sided_any_way;
+           "removing a one-sided mirror restocks it facing N"
+           >:: test_remove_one_sided_restocks_n;
            "parse a valid placement" >:: test_parse_valid;
            "reject an invalid coordinate" >:: test_parse_invalid;
          ])
