@@ -1,0 +1,12 @@
+name: Tutorial 3: Filters
+pieces: filter-red
+
+A.1.a
+.....
+B...b
+
+A = source E white
+B = source E white
+a = target green
+b = target red
+1 = filter green
