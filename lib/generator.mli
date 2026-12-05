@@ -162,6 +162,56 @@ val generate : seed:int -> difficulty:difficulty -> (Level.t, error) result
     Errors: as {!construct_preset}; [Unreadable_text e] if [Level.of_string]
     gives the error [e] on the construction's text. *)
 
+(** {1 Preferring levels with one solution (SOH-2)} *)
+
+(** What the solver said about a level's number of solutions. *)
+type uniqueness =
+  | Unique  (** [Solver.count_solutions ~limit:2] found exactly one solution. *)
+  | Several  (** It found two or more. *)
+  | Unknown
+      (** It could not tell. (It never finds none, since every level here is
+          solvable by construction, so this marks a solver fault.) *)
+
+val max_unique_tries : int
+(** How many candidate levels {!construct_unique} checks before falling back:
+    10. *)
+
+val checks_uniqueness : difficulty -> bool
+(** [checks_uniqueness d] is whether {!construct_unique} asks the solver about
+    levels of difficulty [d]: [true] for [Easy] only. [Solver.count_solutions]
+    has no step budget, and proving a level unique means finishing its walk over
+    every cell. Measured on Dec 5, that takes at most 0.05 s for an Easy level,
+    up to 15 s for a Medium one and hours for a Hard one, too long for the
+    browser. *)
+
+val construct_unique :
+  seed:int -> difficulty:difficulty -> (construction * uniqueness, error) result
+(** [construct_unique ~seed ~difficulty] tries to build a level with exactly one
+    solution.
+
+    If [checks_uniqueness difficulty], it draws up to {!max_unique_tries}
+    candidates from [seed], the first being
+    [construct_preset ~seed ~difficulty]'s level, and asks
+    [Solver.count_solutions ~limit:2] about each until one is [Unique]. It never
+    asks about more than [max_unique_tries] candidates. If not, it asks the
+    solver nothing and gives [construct_preset]'s level tagged [Unknown].
+
+    Every [Ok (c, u)] satisfies everything {!construct_preset} promises for
+    [difficulty], with the same level name. Either [u = Unique], or [c] is the
+    first candidate, [construct_preset ~seed ~difficulty]'s, and [u] is what the
+    solver said about it ([Unknown] when it was not asked). So the fallback is
+    always a level that is solvable by construction. The same seed and
+    difficulty always give the same result.
+
+    Errors: as {!construct_preset}, only if the first candidate cannot be built.
+*)
+
+val generate_unique :
+  seed:int -> difficulty:difficulty -> (Level.t * uniqueness, error) result
+(** [generate_unique ~seed ~difficulty] is [construct_unique]'s level as a
+    {!Level.t}, read in the same way as {!generate}, together with its
+    {!type-uniqueness}. *)
+
 val string_of_error : error -> string
 (** [string_of_error e] is a sentence describing [e], suitable to show a player:
     it starts with a capital letter and ends with a full stop. For
