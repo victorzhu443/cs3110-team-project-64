@@ -2,7 +2,8 @@
 
     Every source emits a beam. A beam travels cell by cell in a straight line
     until something changes it: a wall stops it, a mirror turns it, a splitter
-    turns it {i and} lets it carry on, and the edge of the board ends it. A
+    turns it {i and} lets it carry on, a filter takes channels out of it, a
+    one-sided mirror turns it or stops it, and the edge of the board ends it. A
     target does not stop a beam; the beam passes through and keeps going.
 
     {1 How to call it}
@@ -14,7 +15,7 @@
 
     {1 The beam rules}
 
-    These are decisions D21 and D22 in [docs/DECISIONS.md].
+    These are decisions D21, D22, D35, D36 and D37 in [docs/DECISIONS.md].
 
     A beam's path starts on its source's own cell, travelling in the source's
     direction. A source never acts on a beam: a beam that enters any source's
@@ -40,8 +41,24 @@
     second beam would stop at once, so only the straight beam leaves; square-on,
     one beam goes straight on and one goes back.
 
-    Beams that cross each other do not interact. Colors are carried unchanged;
-    prisms, filters and combiners, which change them, are MS3.
+    A filter keeps only the channels a beam shares with the filter's color, and
+    the beam carries on in the same direction in what is left. A filter acts the
+    same on a beam from any direction. The filter's own cell records the color
+    that arrived; the new color starts in the next cell. If no channel is left,
+    the beam stops in the filter's cell.
+
+    A one-sided mirror lies across the way its shiny face points: a face
+    pointing [N] or [S] lies along [-], [E] or [W] along [|], [NE] or [SW] along
+    [\ ], and [NW] or [SE] along [/]. A beam meets the face on the side it comes
+    from, diagonals included. A beam heading against the way the face points
+    hits the shiny face, which acts exactly like a two-sided mirror on that
+    line: it turns the beam, sends it straight back square-on, and stops it
+    edge-on. A beam heading the same way as the face comes from behind and stops
+    in the mirror's cell. A beam running along the line meets it edge-on and
+    stops.
+
+    Beams that cross each other do not interact. Only a filter changes a beam's
+    color.
 
     The color reaching a target is the mix of every beam that passes through it:
     each of red, green and blue is on if it is on in any of those beams. A
@@ -49,10 +66,12 @@
     green beam together light a yellow target, but a stray green beam through a
     red target leaves it dark.
 
-    A beam about to enter a cell it has already entered
-    {i travelling in the same direction} is in a loop and stops in the cell it
-    is in. Reaching the same cell in a different direction is ordinary and keeps
-    going. *)
+    A beam about to enter a cell that a beam from the same source has already
+    entered {i travelling in the same direction, in the same color} is in a loop
+    and stops in the cell it is in. All the branches a splitter makes from one
+    source share this check, so a branch that joins a path already traced in its
+    own color stops there too. Reaching the same cell in a different direction
+    or a different color is ordinary and keeps going. *)
 
 type segment = {
   at : Types.pos;  (** The cell the beam is passing through. *)
@@ -80,9 +99,18 @@ type ending = {
 and stop =
   | Left_board  (** The next cell would be off the board. *)
   | Hit_wall  (** It entered a wall's cell. *)
-  | Hit_mirror_edge  (** It met a mirror edge-on, in that mirror's cell. *)
+  | Hit_mirror_edge
+      (** It met a mirror, or a one-sided mirror, edge-on, in that mirror's
+          cell. *)
+  | Filtered_out
+      (** It shared no channel with a filter, and stopped in the filter's cell.
+      *)
+  | Hit_mirror_back
+      (** It met the back of a one-sided mirror, and stopped in the mirror's
+          cell. *)
   | Looped
-      (** The next cell is one it already entered travelling the same way. *)
+      (** The next cell is one a beam from the same source already entered
+          travelling the same way, in the same color. *)
 
 type result = {
   segments : segment list;
