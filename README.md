@@ -91,8 +91,16 @@ the name of the failing test, and its message. To run a single file, for
 example the generator's tests:
 
 ```
-dune exec test/test_generator.exe
+dune build @test/runtest-test_generator --force
 ```
+
+Replace `test_generator` with the file's name, without `.ml`. This works on
+every dune version our switches use. (`dune test test/test_generator.ml` needs a
+newer dune than some of us have.) Don't use `dune exec` for this. The level and
+solver tests read `levels/tutorial01.lvl` relative to the build folder that dune
+runs tests in. So `dune exec test/test_level.exe` or
+`dune exec test/test_solver.exe` from the repository root fails tests that pass
+under `dune test`.
 
 There is one test file per module, `test/test_<module>.ml`. Helpers shared by
 several files are in `test/test_util.ml`. Expected answers are worked out by
