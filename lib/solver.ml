@@ -18,14 +18,31 @@ let cycle_from (o : orientation) : orientation list =
   in
   split [] orientation_cycle
 
+(** [cycle_from_dir d] is {!Types.all_dirs} rotated to begin at [d], so the
+    direction a one-sided mirror's shiny face already points in is tried first
+    and the rest follow in rotate order. [all_dirs] is the eight directions
+    clockwise from [N], which is exactly the cycle {!Board.rotate} turns a
+    one-sided mirror through, so this function has no copy of that order of its
+    own: there is one list and both modules read it. *)
+let cycle_from_dir (d : dir) : dir list =
+  let rec split before = function
+    | [] -> all_dirs
+    | x :: rest when x = d -> (x :: rest) @ List.rev before
+    | x :: rest -> split (x :: before) rest
+  in
+  split [] all_dirs
+
 let rotations (p : piece) : piece list =
   match p with
   | Mirror o -> List.map (fun o' -> Mirror o') (cycle_from o)
   | Splitter o -> List.map (fun o' -> Splitter o') (cycle_from o)
+  | One_sided_mirror d ->
+      List.map (fun d' -> One_sided_mirror d') (cycle_from_dir d)
+  (* [Board.rotate] refuses a filter with [Cannot_rotate]: its color is level
+     data, not something the player turns. One form, and it is the piece
+     itself. *)
+  | Filter _ -> [ p ]
   | Source _ | Wall | Target _ -> [ p ]
-  (* Placeholder (AKS-2) so the build passes: the new pieces are not turned
-     yet. Victor replaces this in VIC-2. *)
-  | Filter _ | One_sided_mirror _ -> [ p ]
 
 (** [has_duplicate ps] is whether [ps] holds the same position twice. The search
     removes a cell once it is used, which is only sound if no cell is listed
