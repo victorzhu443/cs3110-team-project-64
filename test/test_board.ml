@@ -206,9 +206,73 @@ let list_tests =
       assert_equal [] (Board.placed (ok (Board.remove sample (pos 0 2)))) );
   ]
 
+(* ---------- Filters and one-sided mirrors (MS3 AKS-2) ---------- *)
+
+(* [turn_n b p n] is [b] with the piece at [p] rotated [n] times. *)
+let rec turn_n b p n =
+  if n = 0 then b else turn_n (ok (Board.rotate b p)) p (n - 1)
+
+let new_piece_tests =
+  [
+    ( "a player can place a filter" >:: fun _ ->
+      let b = ok (Board.place sample (pos 1 1) (Filter cyan)) in
+      assert_cell (Board.Placed (Filter cyan)) b (pos 1 1) );
+    ( "a player can place a one-sided mirror" >:: fun _ ->
+      let b = ok (Board.place sample (pos 1 2) (One_sided_mirror N)) in
+      assert_cell (Board.Placed (One_sided_mirror N)) b (pos 1 2) );
+    ( "a filter cannot go on an occupied cell" >:: fun _ ->
+      assert_err
+        (Board.Occupied (pos 0 2))
+        (Board.place sample (pos 0 2) (Filter red)) );
+    ( "a one-sided mirror's face turns N to NE" >:: fun _ ->
+      let b = ok (Board.place sample (pos 1 2) (One_sided_mirror N)) in
+      assert_cell (Board.Placed (One_sided_mirror NE))
+        (ok (Board.rotate b (pos 1 2)))
+        (pos 1 2) );
+    ( "a one-sided mirror's face goes all the way round in eight turns"
+    >:: fun _ ->
+      let b = ok (Board.place sample (pos 1 2) (One_sided_mirror N)) in
+      List.iteri
+        (fun i face ->
+          assert_cell
+            ~msg:(Printf.sprintf "after %d turns" (i + 1))
+            (Board.Placed (One_sided_mirror face))
+            (turn_n b (pos 1 2) (i + 1))
+            (pos 1 2))
+        [ NE; E; SE; S; SW; W; NW; N ] );
+    ( "rotating a placed filter is Cannot_rotate" >:: fun _ ->
+      let b = ok (Board.place sample (pos 1 1) (Filter cyan)) in
+      assert_err (Board.Cannot_rotate (pos 1 1)) (Board.rotate b (pos 1 1)) );
+    ( "rotating a fixed one-sided mirror is Not_player_piece" >:: fun _ ->
+      let b = ok (Board.add_fixed sample (pos 1 1) (One_sided_mirror S)) in
+      assert_err (Board.Not_player_piece (pos 1 1)) (Board.rotate b (pos 1 1))
+    );
+    ( "a placed filter can be removed" >:: fun _ ->
+      let b = ok (Board.place sample (pos 1 1) (Filter cyan)) in
+      assert_cell Board.Empty (ok (Board.remove b (pos 1 1))) (pos 1 1) );
+    ( "the old board still has the old face after a turn" >:: fun _ ->
+      let b = ok (Board.place sample (pos 1 2) (One_sided_mirror W)) in
+      ignore (ok (Board.rotate b (pos 1 2)));
+      assert_cell (Board.Placed (One_sided_mirror W)) b (pos 1 2) );
+    ( "placed lists the new pieces in reading order" >:: fun _ ->
+      let b = ok (Board.place sample (pos 1 2) (One_sided_mirror E)) in
+      let b = ok (Board.place b (pos 1 1) (Filter yellow)) in
+      assert_equal
+        [
+          (pos 0 2, Mirror Slash);
+          (pos 1 1, Filter yellow);
+          (pos 1 2, One_sided_mirror E);
+        ]
+        (Board.placed b) );
+    ( "names of the new pieces" >:: fun _ ->
+      assert_equal ~printer:Fun.id "filter cyan" (string_of_piece (Filter cyan));
+      assert_equal ~printer:Fun.id "one-sided mirror SE"
+        (string_of_piece (One_sided_mirror SE)) );
+  ]
+
 let suite =
   "test suite for board"
   >::: empty_tests @ placing_tests @ changing_tests @ unchanged_tests
-       @ list_tests
+       @ list_tests @ new_piece_tests
 
 let () = run_test_tt_main suite
