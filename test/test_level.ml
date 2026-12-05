@@ -273,8 +273,82 @@ let error_tests =
       | Ok _ -> assert_failure "a missing file loaded" );
   ]
 
+(* ---------- Filters and one-sided mirrors (MS3 AKS-2) ---------- *)
+
+let new_piece_tests =
+  [
+    ( "pieces: one-sided and filter words" >:: fun _ ->
+      let l =
+        ok
+          (Level.of_string
+             "name: P\n\
+              pieces: one-sided filter-red mirror\n\
+              Aa\n\
+              A = source E red\n\
+              a = target red")
+      in
+      assert_equal
+        [ One_sided_mirror N; Filter red; Mirror Horizontal ]
+        (Level.pieces l) );
+    ( "digits in the grid are filters and one-sided mirrors from the legend"
+    >:: fun _ ->
+      let l =
+        ok
+          (Level.of_string
+             "name: D\n\
+              pieces:\n\
+              A12a\n\
+              A = source E white\n\
+              1 = filter cyan\n\
+              2 = one-sided NW\n\
+              a = target cyan")
+      in
+      let b = Level.board l in
+      assert_equal (Board.Fixed (Filter cyan)) (cell b (pos 0 1));
+      assert_equal (Board.Fixed (One_sided_mirror NW)) (cell b (pos 0 2));
+      assert_equal [ (pos 0 3, cyan) ] (Board.targets b) );
+    ( "filter with no color on the pieces: line" >:: fun _ ->
+      assert_level_error (Level.Unknown_piece_name "filter")
+        "name: X\npieces: filter\nAa\nA = source E red\na = target red" );
+    ( "filter with an unknown color on the pieces: line" >:: fun _ ->
+      assert_level_error (Level.Unknown_piece_name "filter-pink")
+        "name: X\npieces: filter-pink\nAa\nA = source E red\na = target red" );
+    ( "a digit with no legend line" >:: fun _ ->
+      assert_level_error (Level.Undefined_letter '1')
+        "name: X\npieces:\nA1a\nA = source E red\na = target red" );
+    ( "a filter of an unknown color in the legend" >:: fun _ ->
+      (* Line 1 name, 2 pieces, 3 grid, 4 source, 5 the bad filter line. *)
+      assert_level_error (Level.Bad_legend_line 5)
+        "name: X\n\
+         pieces:\n\
+         A1a\n\
+         A = source E red\n\
+         1 = filter pink\n\
+         a = target red" );
+    ( "a one-sided mirror with an unknown direction in the legend" >:: fun _ ->
+      assert_level_error (Level.Bad_legend_line 4)
+        "name: X\n\
+         pieces:\n\
+         A1a\n\
+         1 = one-sided UP\n\
+         A = source E red\n\
+         a = target red" );
+    ( "a digit defined as a source" >:: fun _ ->
+      assert_level_error (Level.Bad_legend_line 4)
+        "name: X\n\
+         pieces:\n\
+         A1a\n\
+         1 = source E red\n\
+         A = source E red\n\
+         a = target red" );
+    ( "a letter defined as a filter" >:: fun _ ->
+      assert_level_error (Level.Bad_legend_line 4)
+        "name: X\npieces:\nAa\nA = filter red\na = target red" );
+  ]
+
 let suite =
   "test suite for level"
   >::: tutorial_tests @ reading_tests @ generator_tests @ error_tests
+       @ new_piece_tests
 
 let () = run_test_tt_main suite

@@ -105,6 +105,9 @@ let trace_grid ~(rows : int) ~(cols : int) ~(cell_at : pos -> piece option) :
            leaves. *)
         if reflected <> d then emit p d reflected c
     | Some (Source _) | None -> emit p d d c
+    (* Placeholder (AKS-2) so the build passes: the new pieces stop the beam
+       like a wall. Anvi replaces this with D35 and D36 in ANV-3. *)
+    | Some (Filter _ | One_sided_mirror _) -> halt p d c Hit_wall
   and emit (p : pos) (entered : dir) (out : dir) (c : color) : unit =
     record_segment p entered out c;
     let next = step p out in

@@ -53,6 +53,7 @@ the current record.
 | D35 | Tracer rules for filters: keep the shared channels; stop with `Filtered_out` if none are left. | DECIDED |
 | D36 | Tracer rules for one-sided mirrors: the shiny face acts like a mirror; the back stops a beam with `Hit_mirror_back`. | DECIDED |
 | D37 | The loop check holds cell, direction and color (changes D25; resolves the splitter loop question). | DECIDED |
+| D38 | Filter and one-sided mirror: constructor shapes, level characters, rotation, and no turning a filter. | PROPOSED |
 
 ## Decisions since Nov 17
 
@@ -352,6 +353,28 @@ mirror's shapes in `Types` are part of AKS-1 and need every owner's yes (D19).
   splitters inside a loop can multiply branches.
 - **Who decided:** Anvi, Nov 30. Anvi worked board 26 by hand, and an AI agent
   matched it by reasoning (D23).
+
+### D38 — Filter and one-sided mirror in Types, Board and Level (AKS-1, AKS-2)
+
+- **What:** `Types.piece` gains `Filter of color`, the channels it lets
+  through, and `One_sided_mirror of dir`, the way its shiny face points. The
+  mirror line is across that direction: a face pointing N or S lies along `-`,
+  NE or SW along `\`, E or W along `|`, SE or NW along `/`. Both can be fixed
+  or player pieces. `Board.rotate` turns a one-sided mirror 45° clockwise
+  (N, NE, E, … NW, N), and returns the new error `Cannot_rotate` for a filter,
+  so trying costs no move. A level stocks one-sided mirrors facing N. In a
+  level file, the `pieces:` line takes `one-sided` and `filter-<color>`, and
+  fixed new pieces use the digits `0`–`9` in the grid, defined in the legend
+  as `1 = filter cyan` or `2 = one-sided NE`.
+- **Alternatives:** a filter that turns like a mirror and does nothing; a
+  rotate on a filter that succeeds and counts as a move; lowercase letters for
+  the new pieces; a one-sided mirror stored as a line plus a side.
+- **Why:** a filter has no direction, so a turn that changes nothing would
+  only waste a move. Lowercase letters are already targets, and digits leave
+  every existing level file valid. Storing the facing makes the tracer's front
+  and back test (D36) a direct comparison.
+- **Who decided:** Akshay, as Types, Board and Level owner, Dec 5, in #27.
+  Anvi said yes in review (D19); waiting on the other owners.
 
 ## Still open
 

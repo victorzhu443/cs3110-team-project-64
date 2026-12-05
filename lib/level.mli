@@ -26,7 +26,7 @@ type error =
   | Unknown_char of char * pos
       (** This character at this grid position does not mean anything. *)
   | Undefined_letter of char
-      (** A letter used in the grid has no legend line. *)
+      (** A letter or digit used in the grid has no legend line. *)
   | Bad_legend_line of int
       (** The legend line on this line is not in the form the format expects.
           Any line containing [=] counts as a legend line. *)
@@ -45,8 +45,10 @@ val board : t -> Board.t
 
 val pieces : t -> piece list
 (** [pieces l] is the pieces the player may place, in the order the file lists
-    them. Each is a [Mirror Horizontal] or [Splitter Horizontal]; the player
-    chooses the orientation when placing or by rotating. *)
+    them. Each is a [Mirror Horizontal], [Splitter Horizontal],
+    [One_sided_mirror N] or [Filter c], with [c] the color the file names; the
+    player chooses the orientation of a mirror, splitter or one-sided mirror
+    when placing or by rotating. *)
 
 val of_string : string -> (t, error) result
 (** [of_string s] is the level described by the text [s]. Errors: every

@@ -61,6 +61,8 @@ let trace (c : Generator.construction) pieces =
 let kind = function
   | Mirror _ -> "mirror"
   | Splitter _ -> "splitter"
+  | Filter _ -> "filter"
+  | One_sided_mirror _ -> "one-sided mirror"
   | Source _ | Wall | Target _ -> "not a player piece"
 
 (* ---------- Properties that hold for every seed ---------- *)
@@ -108,7 +110,7 @@ let fixed_pieces_are_right source _ =
         (fun (p, piece) ->
           match piece with
           | Source _ | Target _ | Wall -> ()
-          | Mirror _ | Splitter _ ->
+          | Mirror _ | Splitter _ | Filter _ | One_sided_mirror _ ->
               assert_failure
                 (say seed ("a player piece is fixed at " ^ where p)))
         c.fixed)
@@ -279,7 +281,7 @@ let text_matches source _ =
                     ('a' <= ch && ch <= 'z');
                   check_legend ch
                     (Printf.sprintf "%c = target %s" ch (string_of_color col))
-              | Some (Mirror _ | Splitter _) ->
+              | Some (Mirror _ | Splitter _ | Filter _ | One_sided_mirror _) ->
                   assert_failure (wrong "player piece in the level"))
             line)
         grid)

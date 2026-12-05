@@ -96,17 +96,6 @@ let split_parts text =
 
 (* ---------- Each part ---------- *)
 
-let parse_pieces line =
-  let words = List.filter (( <> ) "") (String.split_on_char ' ' line) in
-  List.fold_left
-    (fun acc w ->
-      let* acc = acc in
-      match w with
-      | "mirror" -> Ok (acc @ [ Mirror Horizontal ])
-      | "splitter" -> Ok (acc @ [ Splitter Horizontal ])
-      | _ -> Error (Unknown_piece_name w))
-    (Ok []) words
-
 let all_colors =
   let b = [ false; true ] in
   List.concat_map
@@ -116,8 +105,31 @@ let all_colors =
 let find_by_name to_string values word =
   List.find_opt (fun v -> to_string v = word) values
 
-(* "A = source E white" or "a = target red". The letter's case must match the
-   kind of piece. *)
+(* One word of the [pieces:] line: "mirror", "splitter", "one-sided", or
+   "filter-" followed by a color name, such as "filter-red". *)
+let piece_of_word w =
+  match w with
+  | "mirror" -> Ok (Mirror Horizontal)
+  | "splitter" -> Ok (Splitter Horizontal)
+  | "one-sided" -> Ok (One_sided_mirror N)
+  | _ when starts_with "filter-" w -> (
+      match find_by_name string_of_color all_colors (after "filter-" w) with
+      | Some c -> Ok (Filter c)
+      | None -> Error (Unknown_piece_name w))
+  | _ -> Error (Unknown_piece_name w)
+
+let parse_pieces line =
+  let words = List.filter (( <> ) "") (String.split_on_char ' ' line) in
+  List.fold_left
+    (fun acc w ->
+      let* acc = acc in
+      let* piece = piece_of_word w in
+      Ok (acc @ [ piece ]))
+    (Ok []) words
+
+(* "A = source E white", "a = target red", "1 = filter cyan" or
+   "2 = one-sided NE". An uppercase letter is a source, a lowercase letter a
+   target, and a digit a filter or one-sided mirror. *)
 let parse_legend_line (n, l) =
   let bad = Error (Bad_legend_line n) in
   if not (is_legend_line l) then bad
@@ -137,6 +149,14 @@ let parse_legend_line (n, l) =
     | [ "target"; c ] when 'a' <= letter && letter <= 'z' -> (
         match find_by_name string_of_color all_colors c with
         | Some c -> Ok (letter, Target c)
+        | None -> bad)
+    | [ "filter"; c ] when '0' <= letter && letter <= '9' -> (
+        match find_by_name string_of_color all_colors c with
+        | Some c -> Ok (letter, Filter c)
+        | None -> bad)
+    | [ "one-sided"; d ] when '0' <= letter && letter <= '9' -> (
+        match find_by_name string_of_dir all_dirs d with
+        | Some d -> Ok (letter, One_sided_mirror d)
         | None -> bad)
     | _ -> bad
 
@@ -167,7 +187,7 @@ let piece_of_char legend p c =
   | '\\' -> Ok (Some (Mirror Backslash))
   | '-' -> Ok (Some (Mirror Horizontal))
   | '|' -> Ok (Some (Mirror Vertical))
-  | ('A' .. 'Z' | 'a' .. 'z') as c -> (
+  | ('A' .. 'Z' | 'a' .. 'z' | '0' .. '9') as c -> (
       match List.assoc_opt c legend with
       | Some piece -> Ok (Some piece)
       | None -> Error (Undefined_letter c))
