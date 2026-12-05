@@ -10,11 +10,14 @@ const generator = document.getElementById("generator");
 const seed = document.getElementById("seed");
 const difficulty = document.getElementById("difficulty");
 const tutorial = document.getElementById("tutorial");
+const progressStatus = document.getElementById("progress-status");
+const progressKey = "lumen-progress-v1";
 const size = 48;
 const gutter = 22;
 
 let view;
 let selected = { row: 0, col: 0 };
+let storageAvailable = true;
 
 const angles = { "-": 0, "/": -45, "|": 90, "\\": 45 };
 const directions = { N: -90, NE: -45, E: 0, SE: 45, S: 90, SW: 135, W: 180, NW: 225 };
@@ -145,6 +148,8 @@ function render() {
   }
   status.textContent = view.message || (view.won ? "You solved the level!" : "");
   status.classList.toggle("won", view.won && !view.message);
+  document.getElementById("best-record").hidden = view.bestMoves === null;
+  document.getElementById("best-moves").textContent = view.bestMoves ?? "";
 }
 
 function action() {
@@ -163,9 +168,33 @@ function select(hit) {
 
 function play(hit) {
   if (view.won) return;
+  readProgress();
   select(hit);
   view = api.act(action(), selected.row, selected.col, piece.value, orientation.value);
+  if (view.won) writeProgress();
   render();
+}
+
+function readProgress() {
+  if (!storageAvailable) return;
+  try {
+    const saved = window.localStorage.getItem(progressKey);
+    if (saved === null || api.loadProgress(saved)) return;
+  } catch {
+    // Browsers can deny storage access for local files.
+  }
+  storageAvailable = false;
+  progressStatus.textContent = "Saved progress could not be read.";
+}
+
+function writeProgress() {
+  if (!storageAvailable) return;
+  try {
+    window.localStorage.setItem(progressKey, api.saveProgress());
+  } catch {
+    storageAvailable = false;
+    progressStatus.textContent = "Progress could not be saved.";
+  }
 }
 
 function showLevel(next) {
@@ -217,6 +246,7 @@ if (!api || api.loadError) {
   });
   tutorial.addEventListener("click", () => showLevel(api.tutorial()));
   reset.addEventListener("click", () => showLevel(api.reset()));
+  readProgress();
   view = api.reset();
   updateControls();
   render();

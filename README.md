@@ -117,6 +117,10 @@ For a generated puzzle, enter a whole-number seed, select **Easy**,
 **Medium**, or **Hard**, and click **Generate**. **Restart** resets the
 current puzzle. **Tutorial 1** returns to the built-in level.
 
+The browser shows your best move count for a solved puzzle and stores it in
+the browser's local storage for this page. The terminal stores its own results
+in `~/.lumen-progress`. Set `LUMEN_PROGRESS_FILE` to use a different file.
+
 For the terminal version, run:
 
 ```sh

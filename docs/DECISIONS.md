@@ -54,6 +54,7 @@ the current record.
 | D36 | Tracer rules for one-sided mirrors: the shiny face acts like a mirror; the back stops a beam with `Hit_mirror_back`. | DECIDED |
 | D37 | The loop check holds cell, direction and color (changes D25; resolves the splitter loop question). | DECIDED |
 | D38 | Filter and one-sided mirror: constructor shapes, level characters, rotation, and no turning a filter. | PROPOSED |
+| D39 | Saved progress is plain text: a version line, then one line per solved level with its fewest moves and hints. | PROPOSED |
 
 ## Decisions since Nov 17
 
@@ -385,6 +386,23 @@ mirror's shapes in `Types` are part of AKS-1 and need every owner's yes (D19).
   and back test (D36) a direct comparison.
 - **Who decided:** Akshay, as Types, Board and Level owner, Dec 5, in #27.
   Anvi said yes in review (D19); waiting on the other owners.
+### D39 — Saved progress format (AKS-3)
+
+- **What:** `Progress.to_string` writes the line `lumen-progress 1`, then one
+  line per solved level, sorted by key: the level's key, a tab, the fewest
+  moves, a tab, the fewest hints. A level is solved when it has a line. The UI
+  chooses the keys, for example `tutorial01` or `seed 42 hard`. The fewest
+  moves and fewest hints are kept apart, so they can come from different wins.
+  `Progress.of_string` returns an error value for a bad header, a bad line or
+  a repeated level, and never raises.
+- **Alternatives:** JSON, which needs a library or a hand-written parser; one
+  line per win, which grows without limit; keeping only the bests from the
+  single win with fewest moves.
+- **Why:** plain text needs no library in the browser build, and the version
+  line lets a later format be told apart. Sorting makes the text the same for
+  the same progress, which keeps tests simple.
+- **Who decided:** Akshay, as Progress owner, Dec 5. Alex, who stores it in
+  `localStorage` (ALX-2), to confirm.
 
 ## Still open
 

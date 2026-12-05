@@ -116,6 +116,8 @@ select:disabled { opacity: .55; }
 .interaction { color: var(--muted); font-size: .88rem; margin: 1rem 0 0; }
 #status { color: #ffbfaf; min-height: 1.5em; margin: .7rem 0 0; }
 #status.won { color: var(--accent); font-weight: 700; }
+#best-record { margin: .4rem 0 0; color: var(--accent); }
+#progress-status { color: #ffbfaf; font-size: .88rem; margin: .4rem 0 0; }
 
 @media (max-width: 42rem) {
   .shell { margin: 1rem auto; }
