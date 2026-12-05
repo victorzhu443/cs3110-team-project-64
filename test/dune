@@ -6,7 +6,8 @@
   test_solver
   test_generator
   test_game
-  test_render)
+  test_render
+  test_progress)
  (modules
   test_util
   test_board
@@ -15,7 +16,8 @@
   test_solver
   test_generator
   test_game
-  test_render)
+  test_render
+  test_progress)
  (deps
   (glob_files %{project_root}/levels/*.lvl))
  (libraries lumen ounit2))
