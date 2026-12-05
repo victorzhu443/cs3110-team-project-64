@@ -63,7 +63,7 @@ let beam_data (segment : Tracer.segment) =
       ("color", str (color_hex segment.color));
     |]
 
-let game_data ~name ~message game =
+let game_data ~name ~message ~best game =
   let board = Game.board game in
   let rows, cols = (Board.rows board, Board.cols board) in
   let traced = Tracer.trace board in
@@ -106,6 +106,12 @@ let game_data ~name ~message game =
       ("mirrors", field (count (Mirror Horizontal)));
       ("splitters", field (count (Splitter Horizontal)));
       ("moves", field (Game.move_count game));
+      ( "bestMoves",
+        field
+          (Js.Opt.option
+             (Option.map
+                (fun (record : Progress.record) -> record.best_moves)
+                best)) );
       ("won", bool traced.all_lit);
     |]
 
@@ -120,19 +126,60 @@ let move_from_controls action row col piece orientation =
   | Ok (Game.Help | Game.Quit) -> Error Game.Invalid_command
   | Error error -> Error error
 
+let parse_seed seed =
+  let seed = String.trim seed in
+  let digits =
+    if
+      String.starts_with ~prefix:"-" seed || String.starts_with ~prefix:"+" seed
+    then String.sub seed 1 (String.length seed - 1)
+    else seed
+  in
+  if
+    digits <> ""
+    && String.for_all (function '0' .. '9' -> true | _ -> false) digits
+  then int_of_string_opt seed
+  else None
+
 let () =
   let api =
     match Level.of_string Tutorial.text with
     | Error error -> obj [| ("loadError", str (Level.string_of_error error)) |]
-    | Ok level ->
-        let current = ref (Game.start level) in
+    | Ok tutorial ->
+        let level = ref tutorial in
+        let key = ref "tutorial01" in
+        let current = ref (Game.start tutorial) in
+        let progress = ref Progress.empty in
         let view message =
-          game_data ~name:(Level.name level) ~message !current
+          game_data ~name:(Level.name !level) ~message
+            ~best:(Progress.get !key !progress)
+            !current
         in
-        let reset () =
-          current := Game.start level;
+        let start level_key next =
+          key := level_key;
+          level := next;
+          current := Game.start next;
           view ""
         in
+        let generate seed difficulty =
+          match
+            ( parse_seed (Js.to_string seed),
+              Generator.difficulty_of_string (Js.to_string difficulty) )
+          with
+          | None, _ -> view "Enter a whole-number seed in range."
+          | _, None -> view (Game.string_of_parse_error Game.Invalid_command)
+          | Some seed, Some difficulty -> (
+              match Generator.generate ~seed ~difficulty with
+              | Ok next -> start (Level.name next) next
+              | Error error -> view (Generator.string_of_error error))
+        in
+        let load_progress saved =
+          match Progress.of_string (Js.to_string saved) with
+          | Error _ -> Js.bool false
+          | Ok saved ->
+              progress := saved;
+              Js.bool true
+        in
+        let save_progress () = Js.string (Progress.to_string !progress) in
         let act action row col piece orientation =
           if Game.is_won !current then view ""
           else
@@ -146,12 +193,28 @@ let () =
                 | Error error -> view (Game.string_of_move_error error)
                 | Ok game ->
                     current := game;
+                    if Game.is_won game then
+                      progress :=
+                        Progress.record_win !key ~moves:(Game.move_count game)
+                          ~hints:0 !progress;
                     view "")
         in
         obj
           [|
-            ("reset", field (Js.wrap_callback reset));
+            ("reset", field (Js.wrap_callback (fun () -> start !key !level)));
+            ( "tutorial",
+              field (Js.wrap_callback (fun () -> start "tutorial01" tutorial))
+            );
             ("act", field (Js.wrap_callback act));
+            ("generate", field (Js.wrap_callback generate));
+            ("loadProgress", field (Js.wrap_callback load_progress));
+            ("saveProgress", field (Js.wrap_callback save_progress));
+            ( "difficulties",
+              array
+                (List.map
+                   (fun difficulty ->
+                     Js.string (Generator.string_of_difficulty difficulty))
+                   Generator.all_difficulties) );
           |]
   in
   Js.export "lumen" api

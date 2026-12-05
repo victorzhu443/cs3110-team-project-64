@@ -111,7 +111,15 @@ dune build
 Open `_build/default/public/index.html` in your browser. The tutorial is
 embedded in the build and works from a local file. Choose a piece and
 orientation, then select a cell to place it. Switch to **Rotate** or
-**Remove** to change a placed piece. Light both targets to win.
+**Remove** to change a placed piece. Light every target to win.
+
+For a generated puzzle, enter a whole-number seed, select **Easy**,
+**Medium**, or **Hard**, and click **Generate**. **Restart** resets the
+current puzzle. **Tutorial 1** returns to the built-in level.
+
+The browser shows your best move count for a solved puzzle and stores it in
+the browser's local storage for this page. The terminal stores its own results
+in `~/.lumen-progress`. Set `LUMEN_PROGRESS_FILE` to use a different file.
 
 For the terminal version, run:
 
