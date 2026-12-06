@@ -1,0 +1,11 @@
+(copy_files assets/*)
+
+(rule
+ (target main.js)
+ (deps ../bin/web/main.bc.js)
+ (action
+  (copy %{deps} %{target})))
+
+(alias
+ (name default)
+ (deps index.html style.css ui.js main.js))

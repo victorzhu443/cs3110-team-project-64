@@ -175,6 +175,8 @@ let target_spot grid (e : Tracer.ending) =
     | Tracer.Left_board -> Some e.last
     | Tracer.Hit_wall -> Some (step e.last (opposite e.heading))
     | Tracer.Hit_mirror_edge | Tracer.Looped -> None
+    (* The generator places no filters or one-sided mirrors yet (ANV-3). *)
+    | Tracer.Filtered_out | Tracer.Hit_mirror_back -> None
   in
   match cell with
   | Some p when not (Grid.mem p grid) -> Some (p, e.beam_color)
