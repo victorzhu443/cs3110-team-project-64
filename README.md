@@ -112,7 +112,18 @@ input. They are never copied from what the code printed.
 From the repository root, activate your course OPAM switch and run:
 
 ```sh
+opam install ounit2 js_of_ocaml js_of_ocaml-compiler
 dune build
+```
+
+Open `_build/default/public/index.html` in your browser. The tutorial is
+embedded in the build and works from a local file. Choose a piece and
+orientation, then select a cell to place it. Switch to **Rotate** or
+**Remove** to change a placed piece. Light both targets to win.
+
+For the terminal version, run:
+
+```sh
 dune exec ./bin/main.exe -- levels/tutorial01.lvl
 ```
 

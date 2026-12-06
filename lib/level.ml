@@ -96,17 +96,6 @@ let split_parts text =
 
 (* ---------- Each part ---------- *)
 
-let parse_pieces line =
-  let words = List.filter (( <> ) "") (String.split_on_char ' ' line) in
-  List.fold_left
-    (fun acc w ->
-      let* acc = acc in
-      match w with
-      | "mirror" -> Ok (acc @ [ Mirror Horizontal ])
-      | "splitter" -> Ok (acc @ [ Splitter Horizontal ])
-      | _ -> Error (Unknown_piece_name w))
-    (Ok []) words
-
 let all_colors =
   let b = [ false; true ] in
   List.concat_map
@@ -116,8 +105,31 @@ let all_colors =
 let find_by_name to_string values word =
   List.find_opt (fun v -> to_string v = word) values
 
-(* "A = source E white" or "a = target red". The letter's case must match the
-   kind of piece. *)
+(* One word of the [pieces:] line: "mirror", "splitter", "one-sided", or
+   "filter-" followed by a color name, such as "filter-red". *)
+let piece_of_word w =
+  match w with
+  | "mirror" -> Ok (Mirror Horizontal)
+  | "splitter" -> Ok (Splitter Horizontal)
+  | "one-sided" -> Ok (One_sided_mirror N)
+  | _ when starts_with "filter-" w -> (
+      match find_by_name string_of_color all_colors (after "filter-" w) with
+      | Some c -> Ok (Filter c)
+      | None -> Error (Unknown_piece_name w))
+  | _ -> Error (Unknown_piece_name w)
+
+let parse_pieces line =
+  let words = List.filter (( <> ) "") (String.split_on_char ' ' line) in
+  List.fold_left
+    (fun acc w ->
+      let* acc = acc in
+      let* piece = piece_of_word w in
+      Ok (acc @ [ piece ]))
+    (Ok []) words
+
+(* "A = source E white", "a = target red", "1 = filter cyan" or
+   "2 = one-sided NE". An uppercase letter is a source, a lowercase letter a
+   target, and a digit a filter or one-sided mirror. *)
 let parse_legend_line (n, l) =
   let bad = Error (Bad_legend_line n) in
   if not (is_legend_line l) then bad
@@ -137,6 +149,14 @@ let parse_legend_line (n, l) =
     | [ "target"; c ] when 'a' <= letter && letter <= 'z' -> (
         match find_by_name string_of_color all_colors c with
         | Some c -> Ok (letter, Target c)
+        | None -> bad)
+    | [ "filter"; c ] when '0' <= letter && letter <= '9' -> (
+        match find_by_name string_of_color all_colors c with
+        | Some c -> Ok (letter, Filter c)
+        | None -> bad)
+    | [ "one-sided"; d ] when '0' <= letter && letter <= '9' -> (
+        match find_by_name string_of_dir all_dirs d with
+        | Some d -> Ok (letter, One_sided_mirror d)
         | None -> bad)
     | _ -> bad
 
@@ -167,7 +187,7 @@ let piece_of_char legend p c =
   | '\\' -> Ok (Some (Mirror Backslash))
   | '-' -> Ok (Some (Mirror Horizontal))
   | '|' -> Ok (Some (Mirror Vertical))
-  | ('A' .. 'Z' | 'a' .. 'z') as c -> (
+  | ('A' .. 'Z' | 'a' .. 'z' | '0' .. '9') as c -> (
       match List.assoc_opt c legend with
       | Some piece -> Ok (Some piece)
       | None -> Error (Undefined_letter c))
@@ -217,6 +237,82 @@ let of_string text =
   if Board.sources board = [] then Error No_source
   else if Board.targets board = [] then Error No_target
   else Ok { name; board; pieces }
+
+(* ---------- Writing a level back out ---------- *)
+
+let word_of_piece = function
+  | Mirror _ -> "mirror"
+  | Splitter _ -> "splitter"
+  | One_sided_mirror _ -> "one-sided"
+  | Filter c -> "filter-" ^ string_of_color c
+  (* Cannot happen: [parse_pieces] only makes the four kinds above. *)
+  | (Source _ | Wall | Target _) as p ->
+      invalid_arg ("Level.to_string: " ^ string_of_piece p ^ " in pieces")
+
+let legend_text (c, piece) =
+  match piece with
+  | Source (d, col) ->
+      Printf.sprintf "%c = source %s %s" c (string_of_dir d)
+        (string_of_color col)
+  | Target col -> Printf.sprintf "%c = target %s" c (string_of_color col)
+  | Filter col -> Printf.sprintf "%c = filter %s" c (string_of_color col)
+  | One_sided_mirror d -> Printf.sprintf "%c = one-sided %s" c (string_of_dir d)
+  | Mirror _ | Splitter _ | Wall -> invalid_arg "Level.to_string: legend"
+
+let source_chars = List.init 26 (fun i -> Char.chr (Char.code 'A' + i))
+let target_chars = List.init 26 (fun i -> Char.chr (Char.code 'a' + i))
+let digit_chars = [ '1'; '2'; '3'; '4'; '5'; '6'; '7'; '8'; '9'; '0' ]
+
+let to_string l =
+  let rows = Board.rows l.board and cols = Board.cols l.board in
+  let fixed p =
+    match Board.get l.board p with Ok (Board.Fixed pc) -> Some pc | _ -> None
+  in
+  (* [legend] holds each letter given out so far, most recent first. *)
+  let legend = ref [] in
+  let letter pool piece =
+    match List.find_opt (fun (_, pc) -> pc = piece) !legend with
+    | Some (c, _) -> c
+    | None -> (
+        match List.filter (fun c -> not (List.mem_assoc c !legend)) pool with
+        | c :: _ ->
+            legend := (c, piece) :: !legend;
+            c
+        | [] -> invalid_arg "Level.to_string: too many kinds of fixed piece")
+  in
+  let char_at p =
+    match fixed p with
+    | None -> '.'
+    | Some Wall -> '#'
+    | Some (Mirror Slash) -> '/'
+    | Some (Mirror Backslash) -> '\\'
+    | Some (Mirror Horizontal) -> '-'
+    | Some (Mirror Vertical) -> '|'
+    | Some (Source _ as pc) -> letter source_chars pc
+    | Some (Target _ as pc) -> letter target_chars pc
+    | Some ((Filter _ | One_sided_mirror _) as pc) -> letter digit_chars pc
+    (* Cannot happen: no grid character stands for a fixed splitter. *)
+    | Some (Splitter _) -> invalid_arg "Level.to_string: fixed splitter"
+  in
+  let grid =
+    List.init rows (fun row ->
+        String.init cols (fun col -> char_at { row; col }))
+  in
+  let in_pool pool (c, _) = List.mem c pool in
+  let entries = List.rev !legend in
+  let legend_lines =
+    List.concat_map
+      (fun pool -> List.filter (in_pool pool) entries)
+      [ source_chars; target_chars; digit_chars ]
+  in
+  let pieces =
+    String.concat "" (List.map (fun p -> " " ^ word_of_piece p) l.pieces)
+  in
+  String.concat "\n"
+    ([ "name: " ^ l.name; "pieces:" ^ pieces; "" ]
+    @ grid @ [ "" ]
+    @ List.map legend_text legend_lines)
+  ^ "\n"
 
 let load path =
   match In_channel.with_open_text path In_channel.input_all with
