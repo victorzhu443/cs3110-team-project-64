@@ -9,6 +9,11 @@ open Lumen
 open Lumen.Types
 
 let seeds = List.init 200 (fun i -> i + 1)
+
+(* The tests that run the solver use fewer seeds, to keep [dune test] quick:
+   [count_solutions] on an Easy level and [solve] on a Hard one cost far more
+   than building a level. The properties are over seeds either way. *)
+let solver_seeds = List.init 50 (fun i -> i + 1)
 let say seed what = Printf.sprintf "seed %d: %s" seed what
 let where p = Test_util.string_of_pos p
 
@@ -30,8 +35,8 @@ let dims = function
       let p = Generator.preset d in
       (p.rows, p.cols)
 
-(* [construct_unique]'s 200 results for a difficulty, with their tags, built
-   once: each one runs the solver. *)
+(* [construct_unique]'s results for seeds 1 to 50 at a difficulty, with their
+   tags, built once: each one may run the solver. *)
 let unique_memo = Hashtbl.create 3
 
 let unique_results d =
@@ -44,7 +49,7 @@ let unique_results d =
             match Generator.construct_unique ~seed ~difficulty:d with
             | Ok r -> (seed, r)
             | Error e -> assert_failure (say seed (Generator.string_of_error e)))
-          seeds
+          solver_seeds
       in
       Hashtbl.add unique_memo d l;
       l
@@ -65,14 +70,23 @@ let build_ok source seed =
 
 let construct_ok ~seed ~rows ~cols = build_ok (Size (rows, cols)) seed
 
-(* Each source's 200 constructions are built once and shared by the tests. *)
+let seeds_of = function
+  | Unique_preset _ -> solver_seeds
+  | Size _ | Preset _ -> seeds
+
+let seed_range source =
+  Printf.sprintf "seeds 1-%d" (List.length (seeds_of source))
+
+(* Each source's constructions are built once and shared by the tests. *)
 let memo = Hashtbl.create 8
 
 let constructions source =
   match Hashtbl.find_opt memo source with
   | Some l -> l
   | None ->
-      let l = List.map (fun seed -> (seed, build_ok source seed)) seeds in
+      let l =
+        List.map (fun seed -> (seed, build_ok source seed)) (seeds_of source)
+      in
       Hashtbl.add memo source l;
       l
 
@@ -625,7 +639,9 @@ let generate_name d _ =
 (* The seed properties run on 6x6 and 8x8 for [construct], the sizes in
    Victor's timing experiment (VIC-6), and on every difficulty preset. *)
 let property_tests source =
-  let name s = Printf.sprintf "%s, seeds 1-200: %s" (label source) s in
+  let name s =
+    Printf.sprintf "%s, %s: %s" (label source) (seed_range source) s
+  in
   [
     name "right size" >:: right_size source;
     name "cells on the grid and distinct" >:: cells_on_grid_and_distinct source;
@@ -765,7 +781,8 @@ let unique_same_seed_same_result d _ =
     (List.filteri (fun i _ -> i < 20) (unique_results d))
 
 (* SOH-2: the solver solves every generated level, and its answer really wins
-   when placed. *)
+   when placed. Seeds 1 to 50: [solve] on a Hard level is the slowest call in
+   this suite. *)
 let solver_solves_generated d _ =
   List.iter
     (fun (seed, (c : Generator.construction)) ->
@@ -779,11 +796,32 @@ let solver_solves_generated d _ =
                 (say seed "the solver's answer does not light every target")
                 (Tracer.trace b).all_lit
           | Error e -> assert_failure (say seed (Board.string_of_error e))))
-    (constructions (Preset d))
+    (List.filter (fun (seed, _) -> seed <= 50) (constructions (Preset d)))
+
+(* The retry loop really retries. generator.mli: when the first candidate is
+   not [Unique], [construct_unique] keeps drawing, up to [max_unique_tries]
+   candidates, until one is. So among the seeds whose first candidate
+   ([construct_preset]'s level) has two or more solutions, some must come back
+   [Unique]: a version that never retried would return each of them as the
+   first candidate, tagged [Several]. With nine further draws per seed, all of
+   them failing on every such seed would be very unlikely. *)
+let retries_find_unique d _ =
+  let not_unique_first =
+    List.filter
+      (fun (seed, _) ->
+        let l = level_ok seed (build_ok (Preset d) seed) in
+        Solver.count_solutions ~limit:2 (Level.board l) (Level.pieces l) >= 2)
+      (unique_results d)
+  in
+  assert_bool "no seed in 1-50 has a first candidate with several solutions"
+    (not_unique_first <> []);
+  assert_bool
+    "no seed whose first candidate has several solutions came back Unique"
+    (List.exists (fun (_, (_, u)) -> u = Generator.Unique) not_unique_first)
 
 let unique_property_tests d =
   let name s =
-    Printf.sprintf "%s, seeds 1-200: %s" (Generator.string_of_difficulty d) s
+    Printf.sprintf "%s, seeds 1-50: %s" (Generator.string_of_difficulty d) s
   in
   property_tests (Unique_preset d)
   @ [
@@ -796,6 +834,10 @@ let unique_property_tests d =
       name "the solver solves every generated level"
       >:: solver_solves_generated d;
     ]
+  @
+  if Generator.checks_uniqueness d then
+    [ name "unique: retries find a unique level" >:: retries_find_unique d ]
+  else []
 
 let unique_tests =
   List.concat_map unique_property_tests Generator.all_difficulties
@@ -804,6 +846,10 @@ let checks_only_easy _ =
   assert_equal ~msg:"Easy" true (Generator.checks_uniqueness Easy);
   assert_equal ~msg:"Medium" false (Generator.checks_uniqueness Medium);
   assert_equal ~msg:"Hard" false (Generator.checks_uniqueness Hard)
+
+(* generator.mli gives the cap as 10. *)
+let ten_tries _ =
+  assert_equal ~printer:string_of_int 10 Generator.max_unique_tries
 
 let suite =
   "generator"
@@ -814,6 +860,9 @@ let suite =
            "different seeds are used" >:: seeds_are_used;
          ]
        @ size_tests @ error_tests @ preset_tests @ unique_tests
-       @ [ "only Easy is checked for uniqueness" >:: checks_only_easy ]
+       @ [
+           "only Easy is checked for uniqueness" >:: checks_only_easy;
+           "max_unique_tries is 10" >:: ten_tries;
+         ]
 
 let () = run_test_tt_main suite

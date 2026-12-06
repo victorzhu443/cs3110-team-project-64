@@ -403,9 +403,10 @@ type uniqueness = Unique | Several | Unknown
 let max_unique_tries = 10
 
 (* Only Easy is checked. [Solver.count_solutions] walks every cell with no step
-   budget, and proving a level unique means finishing that walk: measured on
-   Dec 5, an Easy level takes at most 0.05 s, a Medium one up to 15 s, and a
-   Hard one would take hours. *)
+   budget, and proving a level unique means finishing that walk. Measured on
+   Dec 6: at most about 0.1 s per Easy level (0.25 s for a whole
+   [construct_unique]), about 20 to 23 s per Medium level, and an estimated
+   hours for a unique Hard level. *)
 let checks_uniqueness = function Easy -> true | Medium | Hard -> false
 
 (* The only place the generator asks the solver anything. A level built here

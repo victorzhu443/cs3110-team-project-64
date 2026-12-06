@@ -169,8 +169,11 @@ type uniqueness =
   | Unique  (** [Solver.count_solutions ~limit:2] found exactly one solution. *)
   | Several  (** It found two or more. *)
   | Unknown
-      (** It could not tell. (It never finds none, since every level here is
-          solvable by construction, so this marks a solver fault.) *)
+      (** The solver was not asked, or its answer made no sense. Every level of
+          a difficulty outside {!checks_uniqueness} gets this, which is the
+          usual case: no solver was run and nothing is wrong. It also covers a
+          count of 0, which cannot happen for a level built here and would mean
+          a fault in the solver or the generator. *)
 
 val max_unique_tries : int
 (** How many candidate levels {!construct_unique} checks before falling back:
@@ -180,9 +183,13 @@ val checks_uniqueness : difficulty -> bool
 (** [checks_uniqueness d] is whether {!construct_unique} asks the solver about
     levels of difficulty [d]: [true] for [Easy] only. [Solver.count_solutions]
     has no step budget, and proving a level unique means finishing its walk over
-    every cell. Measured on Dec 5, that takes at most 0.05 s for an Easy level,
-    up to 15 s for a Medium one and hours for a Hard one, too long for the
-    browser. *)
+    every cell. Measured on Dec 6 on two laptops, one call takes at most about
+    0.1 s for an Easy level, so one {!construct_unique} with its up to
+    {!max_unique_tries} calls takes at most about 0.25 s. For a Medium level one
+    call takes about 20 to 23 s, and for a Hard level that is unique the walk
+    covers the 8×8 four-piece space, estimated at hours in
+    [docs/investigations/solver-timing.md]. Both are too long for the browser.
+*)
 
 val construct_unique :
   seed:int -> difficulty:difficulty -> (construction * uniqueness, error) result
@@ -203,14 +210,19 @@ val construct_unique :
     always a level that is solvable by construction. The same seed and
     difficulty always give the same result.
 
-    Errors: as {!construct_preset}, only if the first candidate cannot be built.
-*)
+    Errors: only if the first candidate cannot be built or read back. That is
+    [Gave_up] as for {!construct_preset}, or, when
+    [checks_uniqueness difficulty], [Unreadable_text] if [Level.of_string]
+    rejects its text. A later candidate that fails is skipped. *)
 
 val generate_unique :
   seed:int -> difficulty:difficulty -> (Level.t * uniqueness, error) result
 (** [generate_unique ~seed ~difficulty] is [construct_unique]'s level as a
     {!Level.t}, read in the same way as {!generate}, together with its
-    {!type-uniqueness}. *)
+    {!type-uniqueness}.
+
+    Errors: those of {!construct_unique}, or [Unreadable_text] if
+    [Level.of_string] rejects the level's text. *)
 
 val string_of_error : error -> string
 (** [string_of_error e] is a sentence describing [e], suitable to show a player:
