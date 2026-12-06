@@ -2,7 +2,11 @@
 
     The search is deliberately free of the board and the tracer, so every
     expected answer here follows from the rules of the search itself rather than
-    from a drawing of a level. Each case says how it was worked out.
+    from a drawing of a level. Each case says how it was worked out. The one
+    exception is the board-cycle case (VIC-2), which uses {!Lumen.Board.rotate}
+    on purpose: {!Lumen.Solver.rotations} promises the forms come in the order
+    the board turns through them, and nothing else checks that the two cycles
+    agree.
 
     The second half (VIC-4) tests {!Lumen.Solver.solve} on real levels. A
     solution is never compared with a stored answer: it is applied to the board
@@ -31,6 +35,18 @@ let white = { r = true; g = true; b = true }
 
 (* ----- rotations ----------------------------------------------------- *)
 
+(* [printer_pieces ps] names a list of pieces, so a failing rotations test says
+   which forms came back. *)
+let printer_pieces (ps : piece list) : string =
+  String.concat " " (List.map string_of_piece ps)
+
+(* The rule for a one-sided mirror (Board.rotate's doc; D38, still PROPOSED):
+   one rotation turns the shiny face 45 degrees clockwise, so the face walks
+   N -> NE -> E -> SE -> S -> SW -> W -> NW and the eighth turn is back to N.
+   Reading that circle forward from N gives the eight facings below. Worked out
+   from the rule by hand, not from the implementation (D13). *)
+let facings_from_n = [ N; NE; E; SE; S; SW; W; NW ]
+
 let rotation_tests =
   [
     ( "a mirror has four forms, its own first" >:: fun _ ->
@@ -49,6 +65,101 @@ let rotation_tests =
       assert_equal [ Target white ] (Solver.rotations (Target white));
       assert_equal [ Source (N, white) ] (Solver.rotations (Source (N, white)))
     );
+    ( "a one-sided mirror has eight forms, in clockwise order from its own"
+    >:: fun _ ->
+      (* The face turns 45 degrees clockwise per rotation:
+         N -> NE -> E -> SE -> S -> SW -> W -> NW -> N.  Begun at E and read
+         forward round that circle, the eight facings are
+         E, SE, S, SW, W, NW, N, NE. *)
+      assert_equal ~printer:printer_pieces
+        [
+          One_sided_mirror E;
+          One_sided_mirror SE;
+          One_sided_mirror S;
+          One_sided_mirror SW;
+          One_sided_mirror W;
+          One_sided_mirror NW;
+          One_sided_mirror N;
+          One_sided_mirror NE;
+        ]
+        (Solver.rotations (One_sided_mirror E));
+      (* And begun at N, the circle read forward from the top. *)
+      assert_equal ~printer:printer_pieces
+        [
+          One_sided_mirror N;
+          One_sided_mirror NE;
+          One_sided_mirror E;
+          One_sided_mirror SE;
+          One_sided_mirror S;
+          One_sided_mirror SW;
+          One_sided_mirror W;
+          One_sided_mirror NW;
+        ]
+        (Solver.rotations (One_sided_mirror N)) );
+    ( "a one-sided mirror's eight forms begin with the piece itself, whatever \
+       it faces"
+    >:: fun _ ->
+      List.iter
+        (fun d ->
+          let forms = Solver.rotations (One_sided_mirror d) in
+          assert_equal ~printer:string_of_int 8 (List.length forms);
+          assert_equal ~printer:string_of_piece (One_sided_mirror d)
+            (List.hd forms))
+        facings_from_n );
+    ( "a filter has exactly one form: itself" >:: fun _ ->
+      (* Board.rotate answers Cannot_rotate for a filter, so there is nothing
+         to turn and the only form is the piece as given. *)
+      assert_equal ~printer:printer_pieces [ Filter red ]
+        (Solver.rotations (Filter red));
+      assert_equal ~printer:printer_pieces [ Filter white ]
+        (Solver.rotations (Filter white)) );
+  ]
+
+(* ----- the solver's cycle is the board's ----------------------------- *)
+
+(* [piece_at b at] is the player piece on [b] at [at]. *)
+let piece_at (b : Board.t) (at : pos) : piece =
+  match
+    Test_util.assert_ok ~msg:"the cell should be readable" (Board.get b at)
+  with
+  | Board.Placed pc -> pc
+  | Board.Empty | Board.Fixed _ ->
+      assert_failure "expected a piece the player placed"
+
+(* The one test that pins Solver.rotations to Board.rotate: everything else
+   here checks the solver against the stated rule, and this checks that the
+   board walks that same rule. If either cycle were reordered this fails. *)
+let board_cycle_tests =
+  [
+    ( "pressing rotate eight times walks exactly rotations' eight forms"
+    >:: fun _ ->
+      let at = p 0 0 in
+      let b0 = Test_util.assert_ok ~msg:"a one-cell board" (Board.empty 1 1) in
+      let b1 =
+        Test_util.assert_ok ~msg:"a one-sided mirror facing N should place"
+          (Board.place b0 at (One_sided_mirror N))
+      in
+      (* Read the piece back, then rotate, eight times over. *)
+      let rec walk b n acc =
+        if n = 0 then (List.rev acc, b)
+        else
+          let pc = piece_at b at in
+          let b' =
+            Test_util.assert_ok ~msg:"rotating a one-sided mirror is allowed"
+              (Board.rotate b at)
+          in
+          walk b' (n - 1) (pc :: acc)
+      in
+      let seen, after = walk b1 8 [] in
+      let expected = List.map (fun d -> One_sided_mirror d) facings_from_n in
+      assert_equal ~printer:printer_pieces expected seen;
+      assert_equal ~printer:printer_pieces expected
+        (Solver.rotations (One_sided_mirror N));
+      assert_equal ~printer:printer_pieces seen
+        (Solver.rotations (One_sided_mirror N));
+      (* The eighth rotation brought the face back to where it started. *)
+      assert_equal ~printer:string_of_piece (One_sided_mirror N)
+        (piece_at after at) );
   ]
 
 (* ----- search -------------------------------------------------------- *)
@@ -301,8 +412,60 @@ let solve_tests =
       assert_equal [] (Board.placed b) );
   ]
 
+(* ----- the bundled tutorials, end to end -------------------------------- *)
+
+(** These are the alarm for [rotations] knowing the new pieces. Before this
+    change the solver could only try a one-sided mirror in the facing the level
+    stocked it in, so [tutorial04] and [tutorial05] — which stock one — had no
+    solution it could find, and nothing in the suite noticed: the only other
+    check on tutorial solvability is in [test_level.ml] and covers 01 and 02.
+
+    Each assertion is a property, not a stored answer (D13): no placement,
+    orientation or cell appears here, only that a solution exists, that it
+    applies, and that it lights every target.
+
+    Two honest limits on what this catches. Applying the placements and tracing
+    them repeats the predicate {!Solver.solve} already used to accept them, so
+    it cannot find a wrong {!Tracer}; what it does find is a [solve] that
+    returns placements it never validated. And it pins the {i set} of forms a
+    one-sided mirror is tried in, not their order: only [tutorial04] and
+    [tutorial05] reach the new arms at all, each needs exactly one facing
+    ([SW]), and any permutation of the eight passes. The order is pinned by
+    [board_cycle_tests] and the set by [rotation_tests]; this group is the
+    end-to-end alarm, not a replacement for either. *)
+let tutorial_tests =
+  (* Without this, dropping a tutorial from [Tutorials.keys] would make the
+     group below generate fewer tests and this suite would still be green:
+     [List.map] over a shorter list cannot fail. Five is the pack AKS-4
+     designed, and [test_level.ml] names the same five in order. *)
+  ( "the tutorial pack still holds five levels, so the tests below are generated"
+  >:: fun _ ->
+    assert_equal ~printer:string_of_int 5 (List.length Tutorials.keys) )
+  :: List.map
+       (fun key ->
+         key ^ " is solvable, and the solution really lights it" >:: fun _ ->
+         match Tutorials.level key with
+         | None -> assert_failure (key ^ ": not bundled")
+         | Some (Error _) -> assert_failure (key ^ ": does not parse")
+         | Some (Ok l) -> (
+             let board = Level.board l and pieces = Level.pieces l in
+             match Solver.solve board pieces with
+             | None -> assert_failure (key ^ ": the solver found no solution")
+             | Some ps -> (
+                 assert_equal ~printer:string_of_int (List.length pieces)
+                   (List.length ps);
+                 match Solver.apply board ps with
+                 | Error _ ->
+                     assert_failure (key ^ ": the solution does not apply")
+                 | Ok solved ->
+                     assert_bool
+                       (key ^ ": the solution does not light every target")
+                       (Tracer.trace solved).all_lit)))
+       Tutorials.keys
+
 let tests =
   "test suite for solver"
-  >::: rotation_tests @ search_tests @ pruning_tests @ solve_tests
+  >::: rotation_tests @ board_cycle_tests @ search_tests @ pruning_tests
+       @ solve_tests @ tutorial_tests
 
 let _ = run_test_tt_main tests
