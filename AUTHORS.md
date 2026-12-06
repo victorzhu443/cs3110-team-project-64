@@ -29,6 +29,16 @@ OPAM packages beyond the standard library, and why we chose each one.
 | Package | Used for | License |
 |---|---|---|
 | `ounit2` | The automated test suite run by `dune test`. The course uses OUnit, and the team agreed on OUnit only (decision D12). | MIT |
+| `js_of_ocaml` | The browser front end (decision D31). `bin/web/dune` lists it as a library; it is what `bin/web/main.ml` uses to reach the DOM. | LGPL-2.1-with-linking-exception |
+| `js_of_ocaml-compiler` | What `(modes js)` in `bin/dune` invokes to turn the bytecode into `main.bc.js`. A build tool rather than a library anything opens, but a fresh switch needs it installed or the browser build does not exist. | LGPL-2.1-with-linking-exception |
+
+Two notes for anyone installing from scratch. `js_of_ocaml-ppx` is a third,
+separate OPAM package; nothing in `lib/`, `bin/` or `test/` needs it, and it is
+required only to rebuild the browser benchmark under
+`docs/investigations/solver-timing/jsoo/`. And the `cs3110-2026fa` switch also
+carries `batteries`, `csv`, `lwt`, `bisect_ppx` and `js_of_ocaml-lwt`, none of
+which this project uses — they are deliberately left out of the table above so
+a grader does not install them for nothing.
 
 ### Adapted code and examples
 
@@ -61,7 +71,7 @@ the two pull-request reviewers.
 |---|---|---|---|
 | Board and level files | Akshay Joshi |  |  |
 | Beam tracer | Anvi Savant | Claude Code drafted the tracer changes for color mixing and edge-on stops, the write-up and pictures of the 17 hand-worked boards, and the tests built from them. Anvi decided every rule and worked every answer by hand first; the agent then worked them by reasoning, not by running code, and all 17 matched. Rows for #6, #8 and #12 in the AI log | Sohan Madishetty, Victor Zhu |
-| Solver | Victor Zhu | Claude Code drafted `apply`, `solve`, their interface comments and eight level tests, and proposed the expected answers by reasoning from the drawings; Victor checked all eight against the drawings before the tests were run. It also drafted the timing harness and write-up, which Victor read, checking the four-mirror argument against the drawings. Rows for #16 and #17 in the AI log | Sohan Madishetty, Anvi Savant |
+| Solver | Victor Zhu | **MS2.** Claude Code drafted `apply`, `solve`, their interface comments and eight level tests, and proposed the expected answers by reasoning from the drawings; Victor checked all eight against the drawings before the tests were run. It also drafted the timing harness and write-up, which Victor read, checking the four-mirror argument against the drawings. **MS3.** Claude Code wrote on-beam pruning as the default with the every-cell fallback, `hint`, `count_solutions` and `is_dead_end`, `rotations` for the filter and the one-sided mirror, the tutorial end-to-end test, and the browser benchmark under `docs/investigations/solver-timing/jsoo/`. Further agents were then set on the result to break it rather than approve it, and found six defects in the implementation, two timing figures quoted as measured that appear nowhere in the repository, and that recommendation 2 of Victor's own MS2 investigation was wrong — he worked its counterexample through by hand before accepting it and cutting the change (D41). Victor derived every expected value by hand from `tracer.mli` and `board.mli` before any test ran (D13) and ran the browser measurements himself in Chrome. Rows for #16, #17, #34, #35, #36 and #37 in the AI log | Sohan Madishetty, Anvi Savant |
 | Generator and test harness | Sohan Madishetty | Claude Code wrote the generator, its seed tests and the shared test helpers, and drafted the pull request descriptions. Sohan read the code and ran `dune test`; the tests check properties from `generator.mli` over seeds 1 to 200 (D13). Rows for #3 and #9 in the AI log | Alex Fisher, Akshay Joshi |
 | Game state and terminal UI | Alex Fisher | Codex drafted the game and render interfaces, the game state and command parser, the renderer, the terminal loop, their tests and the README instructions, and worked out the tests' expected results from the level drawing. Alex chose the command syntax, error wording, display glyphs and exit behavior. Rows for #10, #18, #19 and #21 in the AI log | Sohan Madishetty, Anvi Savant |
 | Project documents and planning | Anvi Savant | Claude drafted the MS2 plan, the pull-request template, the decision record, the agent rules, the MS2 checklist and the AI log's introduction from decisions already made. Anvi made each decision and reviewed and edited every file before it was committed. Rows for the plan, #2, #7 and #11 in the AI log | Sohan Madishetty, Victor Zhu |
