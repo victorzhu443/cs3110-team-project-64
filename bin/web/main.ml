@@ -137,6 +137,9 @@ let game_data ~level ~message game =
       ("cols", field cols);
       ("cells", array cells);
       ("beams", array beams);
+      ("hasMirrors", bool (List.mem (Mirror Horizontal) (Level.pieces level)));
+      ( "hasSplitters",
+        bool (List.mem (Splitter Horizontal) (Level.pieces level)) );
       ("mirrors", field (count (Mirror Horizontal)));
       ("splitters", field (count (Splitter Horizontal)));
       ("oneSided", field (count (One_sided_mirror N)));
@@ -153,19 +156,19 @@ let game_data ~level ~message game =
 
 let move_from_controls level action row col piece orientation =
   let position = { row; col } in
-  let place = function
+  let place message = function
     | Some piece -> Ok (Game.Place (position, piece))
-    | None -> Error Game.Invalid_command
+    | None -> Error message
   in
   match (action, piece) with
   | "place", "filter" ->
-      place
+      place "Unknown filter color."
         (List.find_opt
            (function
              | Filter color -> string_of_color color = orientation | _ -> false)
            (Level.pieces level))
   | "place", "one-sided" ->
-      place
+      place "Unknown mirror facing."
         (List.find_opt (fun face -> string_of_dir face = orientation) all_dirs
         |> Option.map (fun face -> One_sided_mirror face))
   | _ -> (
@@ -176,8 +179,8 @@ let move_from_controls level action row col piece orientation =
       in
       match Game.parse_command line with
       | Ok (Game.Move move) -> Ok move
-      | Ok (Game.Help | Game.Quit) -> Error Game.Invalid_command
-      | Error error -> Error error)
+      | Ok (Game.Help | Game.Quit) -> Error "Invalid board action."
+      | Error error -> Error (Game.string_of_parse_error error))
 
 let () =
   let tutorials =
@@ -200,7 +203,7 @@ let () =
         in
         let tutorial key =
           match List.assoc_opt (Js.to_string key) tutorials with
-          | None -> view (Game.string_of_parse_error Game.Invalid_command)
+          | None -> view "Unknown tutorial."
           | Some (Error error) -> view (Level.string_of_error error)
           | Some (Ok next) -> start next
         in
@@ -211,7 +214,7 @@ let () =
               move_from_controls !level (Js.to_string action) row col
                 (Js.to_string piece) (Js.to_string orientation)
             with
-            | Error error -> view (Game.string_of_parse_error error)
+            | Error message -> view message
             | Ok move -> (
                 match Game.apply !current move with
                 | Error error -> view (Game.string_of_move_error error)

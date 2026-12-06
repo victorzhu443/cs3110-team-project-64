@@ -7,7 +7,7 @@ const piece = document.getElementById("piece");
 const orientation = document.getElementById("orientation");
 const filterColor = document.getElementById("filter-color");
 const face = document.getElementById("face");
-const tutorial = document.getElementById("tutorial");
+const tutorial = document.getElementById("tutorial-pick");
 const reset = document.getElementById("reset");
 const size = 48;
 const gutter = 22;
@@ -178,7 +178,7 @@ function action() {
 }
 
 function updateControls() {
-  const placing = action() === "place";
+  const placing = action() === "place" && piece.value !== "";
   piece.disabled = !placing;
   for (const [control, relevant] of [
     [orientation, piece.value === "mirror" || piece.value === "splitter"],
@@ -191,10 +191,20 @@ function updateControls() {
 }
 
 function loadPieceChoices() {
-  piece.querySelector('[value="filter"]').hidden = view.filterColors.length === 0;
-  piece.querySelector('[value="one-sided"]').hidden = !view.hasOneSided;
+  const available = {
+    mirror: view.hasMirrors,
+    splitter: view.hasSplitters,
+    filter: view.filterColors.length > 0,
+    "one-sided": view.hasOneSided,
+  };
+  for (const option of piece.options) {
+    option.hidden = option.disabled = !available[option.value];
+  }
+  if (!available[piece.value]) {
+    const first = Array.from(piece.options).find((option) => !option.disabled);
+    piece.value = first?.value ?? "";
+  }
   filterColor.replaceChildren(...view.filterColors.map((color) => new Option(color, color)));
-  if (piece.selectedOptions[0].hidden) piece.value = "mirror";
   updateControls();
 }
 
@@ -212,7 +222,7 @@ function select(hit) {
 }
 
 function play(hit) {
-  if (view.won) return;
+  if (view.won || (action() === "place" && !piece.value)) return;
   select(hit);
   const setting = piece.value === "filter" ? filterColor : piece.value === "one-sided" ? face : orientation;
   view = api.act(action(), selected.row, selected.col, piece.value, setting.value);

@@ -342,8 +342,9 @@ let attempt rng ~rows ~cols recipe =
 (* ---------- Public functions ---------- *)
 
 (* Up to [max_attempts] tries from one random state made from [seed]. *)
-let run ~seed ~rows ~cols recipe =
-  let rng = Random.State.make [| seed |] in
+(* The next construction that passes every check, drawing from [rng], within
+   [max_attempts] tries. *)
+let next_candidate rng ~rows ~cols recipe =
   let rec loop tries =
     if tries = max_attempts then Error (Gave_up max_attempts)
     else
@@ -352,6 +353,9 @@ let run ~seed ~rows ~cols recipe =
       | None -> loop (tries + 1)
   in
   loop 0
+
+let run ~seed ~rows ~cols recipe =
+  next_candidate (Random.State.make [| seed |]) ~rows ~cols recipe
 
 let construct ~seed ~rows ~cols =
   let ok_size n = min_size <= n && n <= max_size in
@@ -366,9 +370,11 @@ let construct ~seed ~rows ~cols =
         name = Printf.sprintf "generated-%d-%dx%d" seed rows cols;
       }
 
-let construct_preset ~seed ~difficulty =
+(* The grid size and recipe a preset stands for. *)
+let preset_recipe ~seed difficulty =
   let p = preset difficulty in
-  run ~seed ~rows:p.rows ~cols:p.cols
+  ( p.rows,
+    p.cols,
     {
       min_n = p.pieces;
       max_n = p.pieces;
@@ -378,8 +384,64 @@ let construct_preset ~seed ~difficulty =
         Printf.sprintf "generated-%s-%d"
           (String.lowercase_ascii (string_of_difficulty difficulty))
           seed;
-    }
+    } )
+
+let construct_preset ~seed ~difficulty =
+  let rows, cols, recipe = preset_recipe ~seed difficulty in
+  run ~seed ~rows ~cols recipe
+
+let level_of (c : construction) =
+  Result.map_error (fun e -> Unreadable_text e) (Level.of_string c.text)
 
 let generate ~seed ~difficulty =
-  Result.bind (construct_preset ~seed ~difficulty) (fun c ->
-      Result.map_error (fun e -> Unreadable_text e) (Level.of_string c.text))
+  Result.bind (construct_preset ~seed ~difficulty) level_of
+
+(* ---------- Preferring levels with one solution (SOH-2) ---------- *)
+
+type uniqueness = Unique | Several | Unknown
+
+let max_unique_tries = 10
+
+(* Only Easy is checked. [Solver.count_solutions] walks every cell with no step
+   budget, and proving a level unique means finishing that walk. Measured on
+   Dec 6: at most about 0.1 s per Easy level (0.25 s for a whole
+   [construct_unique]), about 20 to 23 s per Medium level, and an estimated
+   hours for a unique Hard level. *)
+let checks_uniqueness = function Easy -> true | Medium | Hard -> false
+
+(* The only place the generator asks the solver anything. A level built here
+   always has a solution, so a count of 0 would be a solver fault; it is
+   treated as "could not tell". *)
+let uniqueness_of l =
+  match Solver.count_solutions ~limit:2 (Level.board l) (Level.pieces l) with
+  | 1 -> Unique
+  | n when n >= 2 -> Several
+  | _ -> Unknown
+
+let construct_unique ~seed ~difficulty =
+  let rows, cols, recipe = preset_recipe ~seed difficulty in
+  (* The same random state as [construct_preset], so the first candidate is
+     exactly its level; later candidates keep drawing from it. *)
+  let rng = Random.State.make [| seed |] in
+  let next () =
+    Result.bind (next_candidate rng ~rows ~cols recipe) (fun c ->
+        Result.map (fun l -> (c, uniqueness_of l)) (level_of c))
+  in
+  (* [first] is the fallback. A later candidate that cannot be built is
+     skipped rather than reported. *)
+  let rec loop tries first =
+    if tries = max_unique_tries then Ok first
+    else
+      match next () with
+      | Ok ((_, Unique) as found) -> Ok found
+      | Ok _ | Error _ -> loop (tries + 1) first
+  in
+  if not (checks_uniqueness difficulty) then
+    Result.map (fun c -> (c, Unknown)) (construct_preset ~seed ~difficulty)
+  else
+    Result.bind (next ()) (fun first ->
+        match first with _, Unique -> Ok first | _ -> loop 1 first)
+
+let generate_unique ~seed ~difficulty =
+  Result.bind (construct_unique ~seed ~difficulty) (fun (c, u) ->
+      Result.map (fun l -> (l, u)) (level_of c))
