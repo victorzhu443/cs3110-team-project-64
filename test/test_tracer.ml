@@ -76,6 +76,8 @@ let endings_of (r : Tracer.result) : string list =
         | Tracer.Left_board -> "left"
         | Tracer.Hit_wall -> "wall"
         | Tracer.Hit_mirror_edge -> "edge"
+        | Tracer.Filtered_out -> "filtered"
+        | Tracer.Hit_mirror_back -> "back"
         | Tracer.Looped -> "loop"
       in
       Printf.sprintf "%s %s %s" (string_of_pos e.last) (string_of_dir e.heading)
@@ -516,7 +518,339 @@ let hand_worked_tests =
       ~endings:[ "(0,4) NE left" ] ~targets:[] ~all_lit:true;
   ]
 
+(* ----- the MS3 hand-worked boards (ANV-3, from ANV-2) ---------------- *)
+
+(* Boards 14-27 in docs/tracer-cases/README.md, worked out by hand by Anvi
+   before any MS3 tracer code; the expected values are copied from there. The
+   rules are D35 (filters), D36 (one-sided mirrors) and D37 (the loop check by
+   cell, direction and color). In a filter's own cell the path shows the color
+   that arrived; the new color starts in the next cell. *)
+
+let cyan = { r = false; g = true; b = true }
+let magenta = { r = true; g = false; b = true }
+
+(** The 3 by 3 board of board 18: a one-sided mirror at (1,1) whose shiny face
+    points SE, and one source. *)
+let one_sided_board source = (3, 3, [ (pos 1 1, One_sided_mirror SE); source ])
+
+(** The 5 by 5 board of boards 25 and 26: a white source, a [/] splitter and
+    three mirrors that bring the straight branch back into the splitter. *)
+let loop_pieces =
+  [
+    (pos 2 0, Source (E, white));
+    (pos 2 2, Splitter Slash);
+    (pos 2 4, Mirror Backslash);
+    (pos 4 4, Mirror Slash);
+    (pos 4 2, Mirror Backslash);
+    (pos 0 2, Target white);
+  ]
+
+let ms3_tests =
+  [
+    board_test "board 14: a filter of the beam's color lets it through"
+      ( 3,
+        5,
+        [
+          (pos 1 0, Source (E, red));
+          (pos 1 2, Filter red);
+          (pos 1 4, Target red);
+        ] )
+      ~path:
+        [
+          "(1,0) E red";
+          "(1,1) E red";
+          "(1,2) E red";
+          "(1,3) E red";
+          "(1,4) E red";
+        ]
+      ~endings:[ "(1,4) E left" ] ~targets:[ "(1,4) red" ] ~all_lit:true;
+    board_test "board 15: a filter with no channel in common stops the beam"
+      ( 3,
+        5,
+        [
+          (pos 1 0, Source (E, green));
+          (pos 1 2, Filter red);
+          (pos 1 4, Target green);
+        ] )
+      ~path:[ "(1,0) E green"; "(1,1) E green"; "(1,2) E green" ]
+      ~endings:[ "(1,2) E filtered" ] ~targets:[ "(1,4) none" ] ~all_lit:false;
+    board_test "board 16: a filter keeps part of a mixed beam"
+      ( 3,
+        6,
+        [
+          (pos 1 0, Source (E, white));
+          (pos 1 1, Target white);
+          (pos 1 3, Filter yellow);
+          (pos 1 4, Target yellow);
+        ] )
+      ~path:
+        [
+          "(1,0) E white";
+          "(1,1) E white";
+          "(1,2) E white";
+          "(1,3) E white";
+          "(1,4) E yellow";
+          "(1,5) E yellow";
+        ]
+      ~endings:[ "(1,5) E left" ]
+      ~targets:[ "(1,1) white"; "(1,4) yellow" ]
+      ~all_lit:true;
+    board_test "board 17: two beams through one filter, from two directions"
+      ( 4,
+        4,
+        [
+          (pos 0 2, Source (S, red));
+          (pos 2 0, Source (E, cyan));
+          (pos 2 2, Filter magenta);
+          (pos 2 3, Target blue);
+          (pos 3 2, Target red);
+        ] )
+      ~path:
+        [
+          "(0,2) S red";
+          "(1,2) S red";
+          "(2,2) S red";
+          "(3,2) S red";
+          "(2,0) E cyan";
+          "(2,1) E cyan";
+          "(2,2) E cyan";
+          "(2,3) E blue";
+        ]
+      ~endings:[ "(3,2) S left"; "(2,3) E left" ]
+      ~targets:[ "(2,3) blue"; "(3,2) red" ]
+      ~all_lit:true;
+    board_test "board 18a: east into the back of a one-sided mirror stops"
+      (one_sided_board (pos 1 0, Source (E, red)))
+      ~path:[ "(1,0) E red"; "(1,1) E red" ]
+      ~endings:[ "(1,1) E back" ] ~targets:[] ~all_lit:true;
+    board_test "board 18b: south into the back of a one-sided mirror stops"
+      (one_sided_board (pos 0 1, Source (S, green)))
+      ~path:[ "(0,1) S green"; "(1,1) S green" ]
+      ~endings:[ "(1,1) S back" ] ~targets:[] ~all_lit:true;
+    board_test "board 18c: west into the shiny face turns south"
+      (one_sided_board (pos 1 2, Source (W, blue)))
+      ~path:[ "(1,2) W blue"; "(1,1) W>S blue"; "(2,1) S blue" ]
+      ~endings:[ "(2,1) S left" ] ~targets:[] ~all_lit:true;
+    board_test "board 18d: north into the shiny face turns east"
+      (one_sided_board (pos 2 1, Source (N, red)))
+      ~path:[ "(2,1) N red"; "(1,1) N>E red"; "(1,2) E red" ]
+      ~endings:[ "(1,2) E left" ] ~targets:[] ~all_lit:true;
+    board_test
+      "board 19: square-on, the shiny face sends back and the back stops"
+      ( 3,
+        5,
+        [
+          (pos 0 0, Source (E, red));
+          (pos 0 2, One_sided_mirror W);
+          (pos 2 0, Source (E, green));
+          (pos 2 2, One_sided_mirror E);
+        ] )
+      ~path:
+        [
+          "(0,0) E red";
+          "(0,1) E red";
+          "(0,2) E>W red";
+          "(0,1) W red";
+          "(0,0) W red";
+          "(2,0) E green";
+          "(2,1) E green";
+          "(2,2) E green";
+        ]
+      ~endings:[ "(0,0) W left"; "(2,2) E back" ]
+      ~targets:[] ~all_lit:true;
+    board_test "board 20: a one-sided mirror edge-on stops the beam"
+      ( 3,
+        4,
+        [
+          (pos 1 0, Source (E, blue));
+          (pos 1 2, One_sided_mirror N);
+          (pos 1 3, Target blue);
+        ] )
+      ~path:[ "(1,0) E blue"; "(1,1) E blue"; "(1,2) E blue" ]
+      ~endings:[ "(1,2) E edge" ] ~targets:[ "(1,3) none" ] ~all_lit:false;
+    board_test
+      "board 21: diagonal beams meet the face on the side they come from"
+      ( 5,
+        5,
+        [
+          (pos 0 0, Source (SE, red));
+          (pos 4 0, Source (NE, blue));
+          (pos 2 2, One_sided_mirror N);
+        ] )
+      ~path:
+        [
+          "(0,0) SE red";
+          "(1,1) SE red";
+          "(2,2) SE>NE red";
+          "(1,3) NE red";
+          "(0,4) NE red";
+          "(4,0) NE blue";
+          "(3,1) NE blue";
+          "(2,2) NE blue";
+        ]
+      ~endings:[ "(0,4) NE left"; "(2,2) NE back" ]
+      ~targets:[] ~all_lit:true;
+    board_test "board 22: red, green and blue make white in one target"
+      ( 5,
+        5,
+        [
+          (pos 0 2, Source (S, red));
+          (pos 2 0, Source (E, green));
+          (pos 4 2, Source (N, blue));
+          (pos 2 2, Target white);
+        ] )
+      ~path:
+        [
+          "(0,2) S red";
+          "(1,2) S red";
+          "(2,2) S red";
+          "(3,2) S red";
+          "(4,2) S red";
+          "(2,0) E green";
+          "(2,1) E green";
+          "(2,2) E green";
+          "(2,3) E green";
+          "(2,4) E green";
+          "(4,2) N blue";
+          "(3,2) N blue";
+          "(2,2) N blue";
+          "(1,2) N blue";
+          "(0,2) N blue";
+        ]
+      ~endings:[ "(4,2) S left"; "(2,4) E left"; "(0,2) N left" ]
+      ~targets:[ "(2,2) white" ] ~all_lit:true;
+    board_test "board 23: an extra channel spoils a target"
+      ( 4,
+        4,
+        [
+          (pos 0 1, Source (S, red));
+          (pos 1 0, Source (E, green));
+          (pos 3 1, Source (N, blue));
+          (pos 1 1, Target yellow);
+          (pos 1 3, Target green);
+        ] )
+      ~path:
+        [
+          "(0,1) S red";
+          "(1,1) S red";
+          "(2,1) S red";
+          "(3,1) S red";
+          "(1,0) E green";
+          "(1,1) E green";
+          "(1,2) E green";
+          "(1,3) E green";
+          "(3,1) N blue";
+          "(2,1) N blue";
+          "(1,1) N blue";
+          "(0,1) N blue";
+        ]
+      ~endings:[ "(3,1) S left"; "(1,3) E left"; "(0,1) N left" ]
+      ~targets:[ "(1,1) white"; "(1,3) green" ]
+      ~all_lit:false;
+    board_test ~any_order:true
+      "board 24: a filter on one branch of a split beam"
+      ( 3,
+        5,
+        [
+          (pos 2 0, Source (E, white));
+          (pos 2 2, Splitter Slash);
+          (pos 1 2, Filter cyan);
+          (pos 0 2, Target cyan);
+          (pos 2 4, Target white);
+        ] )
+      ~path:
+        [
+          "(2,0) E white";
+          "(2,1) E white";
+          "(2,2) E white";
+          "(2,3) E white";
+          "(2,4) E white";
+          "(2,2) E>N white";
+          "(1,2) N white";
+          "(0,2) N cyan";
+        ]
+      ~endings:[ "(2,4) E left"; "(0,2) N left" ]
+      ~targets:[ "(0,2) cyan"; "(2,4) white" ]
+      ~all_lit:true;
+    board_test ~any_order:true
+      "board 25: a branch that comes back into its own splitter ends as a loop"
+      (5, 5, loop_pieces)
+      ~path:
+        [
+          "(2,0) E white";
+          "(2,1) E white";
+          "(2,2) E white";
+          "(2,3) E white";
+          "(2,4) E>S white";
+          "(3,4) S white";
+          "(4,4) S>W white";
+          "(4,3) W white";
+          "(4,2) W>N white";
+          "(3,2) N white";
+          "(2,2) N white";
+          "(1,2) N white";
+          "(0,2) N white";
+          "(2,2) N>E white";
+          "(2,2) E>N white";
+        ]
+      ~endings:[ "(0,2) N left"; "(2,2) E loop"; "(2,2) N loop" ]
+      ~targets:[ "(0,2) white" ] ~all_lit:true;
+    board_test ~any_order:true
+      "board 26: a branch of another color is not cut off as a loop (D37)"
+      (5, 5, (pos 2 3, Filter red) :: loop_pieces)
+      ~path:
+        [
+          "(2,0) E white";
+          "(2,1) E white";
+          "(2,2) E white";
+          "(2,3) E white";
+          "(2,4) E>S red";
+          "(3,4) S red";
+          "(4,4) S>W red";
+          "(4,3) W red";
+          "(4,2) W>N red";
+          "(3,2) N red";
+          "(2,2) N red";
+          "(1,2) N red";
+          "(0,2) N red";
+          "(2,2) N>E red";
+          "(2,3) E red";
+          "(2,2) E>N white";
+          "(1,2) N white";
+          "(0,2) N white";
+        ]
+      ~endings:[ "(0,2) N left"; "(2,3) E loop"; "(0,2) N left" ]
+      ~targets:[ "(0,2) white" ] ~all_lit:true;
+    board_test ~any_order:true "board 27: a real loop through a splitter ends"
+      ( 5,
+        5,
+        [
+          (pos 1 1, Mirror Slash);
+          (pos 1 2, Source (E, blue));
+          (pos 1 3, Splitter Backslash);
+          (pos 1 4, Target blue);
+          (pos 3 1, Mirror Backslash);
+          (pos 3 3, Mirror Slash);
+        ] )
+      ~path:
+        [
+          "(1,2) E blue";
+          "(1,3) E blue";
+          "(1,4) E blue";
+          "(1,3) E>S blue";
+          "(2,3) S blue";
+          "(3,3) S>W blue";
+          "(3,2) W blue";
+          "(3,1) W>N blue";
+          "(2,1) N blue";
+          "(1,1) N>E blue";
+        ]
+      ~endings:[ "(1,4) E left"; "(1,1) E loop" ]
+      ~targets:[ "(1,4) blue" ] ~all_lit:true;
+  ]
+
 let tests =
-  "test suite for tracer" >::: reflect_tests @ beam_tests @ hand_worked_tests
+  "test suite for tracer"
+  >::: reflect_tests @ beam_tests @ hand_worked_tests @ ms3_tests
 
 let _ = run_test_tt_main tests

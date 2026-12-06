@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>VIC-3 solver budgets in a browser</title>
+<style>
+ body { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; margin: 1rem; }
+ pre { white-space: pre-wrap; }
+ #spin { font-size: 2rem; display: inline-block; }
+</style>
+<h1>Solver budgets, measured in the page</h1>
+<p>The spinner below is driven by requestAnimationFrame on the same single
+thread the OCaml runs on. It stops dead for as long as the solver holds that
+thread, which is the freeze a player would see.</p>
+<div id="spin">|</div>
+<pre id="out"></pre>
+<script>
+  var frames = 0, spin = document.getElementById('spin');
+  var glyphs = ['|', '/', '-', '\\'];
+  (function draw() {
+    spin.textContent = glyphs[(frames++) % 4];
+    requestAnimationFrame(draw);
+  })();
+</script>
+<script>
+  // ?build=release loads the -O3 output dune's release profile produces;
+  // anything else loads the dev-profile output, which is what `dune build`
+  // gives by default and so what the game would ship today.
+  var build = /build=release/.test(location.search) ? 'release' : 'dev';
+  document.write('<scr' + 'ipt src="bench_js.' + build + '.js"></scr' + 'ipt>');
+</script>
