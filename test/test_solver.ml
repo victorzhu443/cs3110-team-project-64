@@ -41,8 +41,7 @@ let printer_pieces (ps : piece list) : string =
   String.concat " " (List.map string_of_piece ps)
 
 (* The rule for a one-sided mirror (Board.rotate's doc; D38, still PROPOSED):
-   one rotation turns the
-   shiny face 45 degrees clockwise, so the face walks
+   one rotation turns the shiny face 45 degrees clockwise, so the face walks
    N -> NE -> E -> SE -> S -> SW -> W -> NW and the eighth turn is back to N.
    Reading that circle forward from N gives the eight facings below. Worked out
    from the rule by hand, not from the implementation (D13). *)
@@ -421,30 +420,48 @@ let solve_tests =
     solution it could find, and nothing in the suite noticed: the only other
     check on tutorial solvability is in [test_level.ml] and covers 01 and 02.
 
-    Each assertion is a property, not a stored answer (D13): the solver's
-    placements are applied to the board and the tracer is asked whether every
-    target is lit. *)
+    Each assertion is a property, not a stored answer (D13): no placement,
+    orientation or cell appears here, only that a solution exists, that it
+    applies, and that it lights every target.
+
+    Two honest limits on what this catches. Applying the placements and tracing
+    them repeats the predicate {!Solver.solve} already used to accept them, so
+    it cannot find a wrong {!Tracer}; what it does find is a [solve] that
+    returns placements it never validated. And it pins the {i set} of forms a
+    one-sided mirror is tried in, not their order: only [tutorial04] and
+    [tutorial05] reach the new arms at all, each needs exactly one facing
+    ([SW]), and any permutation of the eight passes. The order is pinned by
+    [board_cycle_tests] and the set by [rotation_tests]; this group is the
+    end-to-end alarm, not a replacement for either. *)
 let tutorial_tests =
-  List.map
-    (fun key ->
-      key ^ " is solvable, and the solution really lights it" >:: fun _ ->
-      match Tutorials.level key with
-      | None -> assert_failure (key ^ ": not bundled")
-      | Some (Error _) -> assert_failure (key ^ ": does not parse")
-      | Some (Ok l) -> (
-          let board = Level.board l and pieces = Level.pieces l in
-          match Solver.solve board pieces with
-          | None -> assert_failure (key ^ ": the solver found no solution")
-          | Some ps -> (
-              assert_equal ~printer:string_of_int (List.length pieces)
-                (List.length ps);
-              match Solver.apply board ps with
-              | Error _ -> assert_failure (key ^ ": the solution does not apply")
-              | Ok solved ->
-                  assert_bool
-                    (key ^ ": the solution does not light every target")
-                    (Tracer.trace solved).all_lit)))
-    Tutorials.keys
+  (* Without this, dropping a tutorial from [Tutorials.keys] would make the
+     group below generate fewer tests and this suite would still be green:
+     [List.map] over a shorter list cannot fail. Five is the pack AKS-4
+     designed, and [test_level.ml] names the same five in order. *)
+  ( "the tutorial pack still holds five levels, so the tests below are generated"
+  >:: fun _ ->
+    assert_equal ~printer:string_of_int 5 (List.length Tutorials.keys) )
+  :: List.map
+       (fun key ->
+         key ^ " is solvable, and the solution really lights it" >:: fun _ ->
+         match Tutorials.level key with
+         | None -> assert_failure (key ^ ": not bundled")
+         | Some (Error _) -> assert_failure (key ^ ": does not parse")
+         | Some (Ok l) -> (
+             let board = Level.board l and pieces = Level.pieces l in
+             match Solver.solve board pieces with
+             | None -> assert_failure (key ^ ": the solver found no solution")
+             | Some ps -> (
+                 assert_equal ~printer:string_of_int (List.length pieces)
+                   (List.length ps);
+                 match Solver.apply board ps with
+                 | Error _ ->
+                     assert_failure (key ^ ": the solution does not apply")
+                 | Ok solved ->
+                     assert_bool
+                       (key ^ ": the solution does not light every target")
+                       (Tracer.trace solved).all_lit)))
+       Tutorials.keys
 
 let tests =
   "test suite for solver"
