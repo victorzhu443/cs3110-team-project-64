@@ -29,16 +29,20 @@ OPAM packages beyond the standard library, and why we chose each one.
 | Package | Used for | License |
 |---|---|---|
 | `ounit2` | The automated test suite run by `dune test`. The course uses OUnit, and the team agreed on OUnit only (decision D12). | MIT |
-| `js_of_ocaml` | The browser front end (decision D31). `bin/web/dune` lists it as a library; it is what `bin/web/main.ml` uses to reach the DOM. | LGPL-2.1-with-linking-exception |
-| `js_of_ocaml-compiler` | What `(modes js)` in `bin/dune` invokes to turn the bytecode into `main.bc.js`. A build tool rather than a library anything opens, but a fresh switch needs it installed or the browser build does not exist. | LGPL-2.1-with-linking-exception |
+| `js_of_ocaml` | The browser front end (decision D31). The `(subdir web ...)` stanza in `bin/dune` lists it as a library; `bin/web/main.ml` uses it to export an OCaml API to JavaScript, which `public/assets/ui.js` then drives; the DOM work is all in `ui.js`. | GPL-2.0-or-later OR LGPL-2.1-or-later WITH OCaml-LGPL-linking-exception |
+| `js_of_ocaml-compiler` | What `(modes js)` in `bin/dune` invokes to turn the bytecode into `main.bc.js`. A build tool rather than a library anything opens. `js_of_ocaml` depends on it at the same version, so installing `js_of_ocaml` brings it; it is named here because without it plain `dune build` fails, since `public`'s default alias depends on `main.bc.js`. | GPL-2.0-or-later OR LGPL-2.1-or-later WITH OCaml-LGPL-linking-exception |
 
 Two notes for anyone installing from scratch. `js_of_ocaml-ppx` is a third,
 separate OPAM package; nothing in `lib/`, `bin/` or `test/` needs it, and it is
 required only to rebuild the browser benchmark under
 `docs/investigations/solver-timing/jsoo/`. And the `cs3110-2026fa` switch also
-carries `batteries`, `csv`, `lwt`, `bisect_ppx` and `js_of_ocaml-lwt`, none of
-which this project uses — they are deliberately left out of the table above so
-a grader does not install them for nothing.
+carries `batteries`, `csv`, `lwt` and `js_of_ocaml-lwt`, none of which this
+project uses — they are deliberately left out of the table above so a grader
+does not install them for nothing. `bisect_ppx` is a
+separate case: it is needed only to reproduce our coverage figures, not to build
+or test, and it appears in no `dune` file, so `dune build` and `dune test` work
+without it. The one coverage finding on record is the AI-log row for SOH-3,
+where Bisect showed no test called `Generator.string_of_error`.
 
 ### Adapted code and examples
 
