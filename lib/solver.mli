@@ -22,19 +22,17 @@
 
     - Every piece given is placed, each in a cell of its own.
     - Only cells from [slots] are used.
-    - A piece that can be rotated is tried in each of its orientations.
-    - {!search} is exhaustive {i over the cells it is offered}: with its default
-      [?candidates], [None] means no assignment of those pieces to those cells
-      satisfies [solved]. With a [?candidates] that drops cells, [None] means
-      only that no assignment among the cells it offered does.
+    - A piece that can be rotated is tried in each of its forms: each of the
+      four orientations of a mirror or a splitter, and each of the eight
+      directions a one-sided mirror's shiny face can point in.
+    - The search is exhaustive {i over the cells it is offered}: with the
+      default [?candidates], [None] means no assignment of those pieces to those
+      cells satisfies [solved]. With a [?candidates] that drops cells, [None]
+      means only that no assignment among the cells it offered does.
     - {!solve} is exhaustive over {i cells} without that qualification. It
       prunes to the cells a beam reaches, but a pruned [None] is never its
       answer: the every-cell search runs as well, so [None] from {!solve} means
-      that no placement on any empty cell of that board lights every target. The
-      qualification that does remain is over {i forms}, not cells: the search
-      tries the forms {!rotations} offers, and that function does not yet know a
-      one-sided mirror's eight facings. On a board stocking one, [None] means
-      only that no arrangement in the facing the level supplied it in works. *)
+      that no placement on any empty cell of that board lights every target. *)
 
 type placement = {
   piece : Types.piece;  (** The piece, in the orientation it is placed in. *)
@@ -46,19 +44,17 @@ val rotations : Types.piece -> Types.piece list
 (** [rotations p] is every form the player can rotate [p] into, [p] included and
     first.
 
-    A mirror or a splitter has four, one per {!Types.orientation}. The order is
-    {!Board.rotate}'s cycle — [Horizontal], [Backslash], [Vertical], [Slash] —
-    begun at the piece's own orientation, so trying the forms in order is the
-    same as pressing rotate repeatedly, and a search over them is deterministic.
+    A mirror or a splitter has four, one per {!Types.orientation}. A one-sided
+    mirror has eight, one per {!Types.dir} its shiny face can point in. Every
+    other piece has one: a filter has no direction to turn, and a source, a wall
+    and a target are part of the level, not pieces the player turns.
 
-    Every other piece has one form here. A source, a wall and a target are part
-    of the level, not pieces the player turns. A filter has no direction to
-    turn, so {!Board.rotate} refuses it with [Cannot_rotate] and one form is the
-    whole truth. A one-sided mirror does have eight, since {!Board.rotate} turns
-    its shiny face [N] to [NE] and on round; this function has not been taught
-    them yet and returns one form for it, which is the AKS-2 placeholder VIC-2
-    replaces. Until then the search can only try a one-sided mirror in the
-    facing the level stocked it in. *)
+    The order is {!Board.rotate}'s cycle, begun at the form the piece is already
+    in, so trying the forms in order is the same as pressing rotate repeatedly,
+    and a search over them is deterministic. For a mirror or a splitter that
+    cycle is [Horizontal], [Backslash], [Vertical], [Slash]; for a one-sided
+    mirror it is {!Types.all_dirs}, the eight compass directions 45 degrees
+    clockwise apart. *)
 
 val search :
   ?candidates:(placement list -> Types.pos list -> Types.pos list) ->
@@ -88,16 +84,20 @@ val search :
     {!solve} passes here; because that hook can drop a cell a solution needs,
     {!solve} pairs it with the every-cell search rather than trusting it alone.
 
-    Placing [k] pieces among [n] cells is {m O(n^k)} in the worst case, times
-    the cost of [solved]. Pieces are placed in the order given and are not
-    compared, so [k] identical pieces are tried in all [k!] orders and the same
-    arrangement is handed to [solved] that many times. Two mirrors therefore
-    cost twice what they need to, three cost six times. The counts in
+    Placing [k] pieces among [n] cells is {m O(n^k)} cell assignments in the
+    worst case, each tried in every combination of the pieces' forms, times the
+    cost of [solved]. The number of forms is not the same for every piece: four
+    for a mirror or a splitter, eight for a one-sided mirror, one for a filter,
+    so the form factor is the product of those, not a constant power of four.
+    Pieces are placed in the order given and are not compared, so [k] identical
+    pieces are tried in all [k!] orders and the same arrangement is handed to
+    [solved] that many times. Two mirrors therefore cost twice what they need
+    to, three cost six times. The counts in
     [docs/investigations/solver-timing.md] carry that factor. Pruning, the
     speed-up measured there, is now what {!solve} passes as [?candidates];
     skipping the repeated orders is the next one going spare, and the search
     still does not do it. See [docs/investigations/solver-timing.md] (VIC-6) for
-    what that costs in practice on 6x6 and 8x8 boards.
+    what that means in practice on 6x6 and 8x8 boards.
 
     @raise Invalid_argument if [slots] holds a repeated position. *)
 
@@ -115,19 +115,21 @@ val solve : Board.t -> Types.piece list -> placement list option
     no way of placing [pieces] on the empty cells of [b] does that.
 
     It is {!search} over [Board.empty_cells b], deterministic, and returns the
-    placements in the order of [pieces], each in the orientation it must be
-    placed in. A board whose targets are all lit before anything is placed is
-    solved by [pieces = []], giving [Some []]. A piece that {!Board.place}
-    refuses (a source, a wall or a target) can never be placed, so the answer is
-    then [None].
+    placements in the order of [pieces], each in the form it must be placed in:
+    the orientation of a mirror or a splitter, the direction a one-sided
+    mirror's shiny face points in, and a filter just as it was given. A board
+    whose targets are all lit before anything is placed is solved by
+    [pieces = []], giving [Some []]. A piece that {!Board.place} refuses (a
+    source, a wall or a target) can never be placed, so the answer is then
+    [None].
 
     It searches twice. The first pass passes a [?candidates] offering only the
     cells a beam currently passes through, since nowhere else can a piece change
     the light; the second, which runs whenever the first returns [None], is the
-    plain every-cell search. The pruning is an optimisation that cannot change
-    the answer: a solution the first pass finds is a real solution, because
-    [solved] judged a complete placement; and a solution it misses is found by
-    the pass after it.
+    plain every-cell search. The pruning cannot change {i whether} an answer
+    comes back, only which one and how long it takes: a solution the first pass
+    finds is a real solution, because [solved] judged a complete placement; and
+    a solution it misses is found by the pass after it.
 
     The second pass is not a safety net for odd boards, and leaving it out would
     be a bug rather than a speed-up. Every piece given is placed, so a solution
@@ -138,12 +140,15 @@ val solve : Board.t -> Types.piece list -> placement list option
 
     Cost is {!search}'s, twice over in the worst case, and the every-cell pass
     is what bounds it: the tutorial level, with 36 empty cells and a splitter
-    and a mirror to place, is at most 36 × 35 × 16 traces, about 20 000. A board
-    with no solution pays the pruned pass and then that full amount, but the
-    pruned pass is cheap in absolute terms — a handful of cells lie on a beam
-    rather than 36 — so the overhead is a fraction of a percent. On the hardest
-    boards in [docs/investigations/solver-timing.md] it turns seconds into
-    milliseconds.
+    and a mirror to place, is at most 36 × 35 × 16 traces, about 20 000 — where
+    the 16 is four forms for the splitter times four for the mirror, not a
+    constant. A one-sided mirror has eight forms, so using one in place of the
+    mirror makes it 36 × 35 × 32, about 40 000; a filter has one form and would
+    quarter the original. A board with no solution pays the pruned pass and then
+    that full amount, but the pruned pass is cheap in absolute terms — a handful
+    of cells lie on a beam rather than 36 — so the overhead is a fraction of a
+    percent. On the hardest boards in [docs/investigations/solver-timing.md] it
+    turns seconds into milliseconds.
 
     It is not always cheaper, and the same tables show it: on the 6x6 level
     generated from seed 1 the every-cell search stumbles onto an answer in 16
@@ -195,7 +200,7 @@ val hint : Board.t -> Types.piece list -> placement option
     gives [None] too: there is a solution, but it has no first placement.
 
     [None] is not proof that the board is lost. The search is capped at
-    {b 50 000 traces} — there is no argument to change it, because no caller
+    {b 20 000 traces} — there is no argument to change it, because no caller
     needs one — so [None] means only that no solution was found inside that
     budget; on a hard board a solution may exist and go unfound. Ask
     {!is_dead_end} whether a board is actually lost — that is the value whose
@@ -266,10 +271,10 @@ val is_dead_end :
     a particular board and budget give [`Unknown]. A wall-clock budget would
     have none of those properties.
 
-    The default is {b 20 000 traces}, the tightest of the budgets here because
-    this is the question asked after every move the player makes rather than on
-    a click. It buys a decision in a fraction of a second, and that is the
-    constraint it is chosen for.
+    The default is {b 20 000 traces}, the same budget {!hint} is given, chosen
+    because this is the question asked after every move the player makes rather
+    than on a click. It buys a decision in a fraction of a second, and that is
+    the constraint it is chosen for.
 
     {b What that budget can and cannot answer.} [`Solvable] is cheap and almost
     always available: the pruned pass finds a solution in hundreds of traces on
