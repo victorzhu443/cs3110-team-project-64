@@ -413,9 +413,42 @@ let solve_tests =
       assert_equal [] (Board.placed b) );
   ]
 
+(* ----- the bundled tutorials, end to end -------------------------------- *)
+
+(** These are the alarm for [rotations] knowing the new pieces. Before this
+    change the solver could only try a one-sided mirror in the facing the level
+    stocked it in, so [tutorial04] and [tutorial05] — which stock one — had no
+    solution it could find, and nothing in the suite noticed: the only other
+    check on tutorial solvability is in [test_level.ml] and covers 01 and 02.
+
+    Each assertion is a property, not a stored answer (D13): the solver's
+    placements are applied to the board and the tracer is asked whether every
+    target is lit. *)
+let tutorial_tests =
+  List.map
+    (fun key ->
+      key ^ " is solvable, and the solution really lights it" >:: fun _ ->
+      match Tutorials.level key with
+      | None -> assert_failure (key ^ ": not bundled")
+      | Some (Error _) -> assert_failure (key ^ ": does not parse")
+      | Some (Ok l) -> (
+          let board = Level.board l and pieces = Level.pieces l in
+          match Solver.solve board pieces with
+          | None -> assert_failure (key ^ ": the solver found no solution")
+          | Some ps -> (
+              assert_equal ~printer:string_of_int (List.length pieces)
+                (List.length ps);
+              match Solver.apply board ps with
+              | Error _ -> assert_failure (key ^ ": the solution does not apply")
+              | Ok solved ->
+                  assert_bool
+                    (key ^ ": the solution does not light every target")
+                    (Tracer.trace solved).all_lit)))
+    Tutorials.keys
+
 let tests =
   "test suite for solver"
   >::: rotation_tests @ board_cycle_tests @ search_tests @ pruning_tests
-       @ solve_tests
+       @ solve_tests @ tutorial_tests
 
 let _ = run_test_tt_main tests
