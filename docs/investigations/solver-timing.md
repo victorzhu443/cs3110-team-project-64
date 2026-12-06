@@ -31,7 +31,8 @@ using the same goal predicate as `Solver.solve` (apply the placements, trace,
 read `all_lit`):
 
 - **every cell** – the default `?candidates`: every remaining empty cell is
-  tried. This is exactly what `solve` does today.
+  tried. This is what `solve` did when these numbers were taken, and what its
+  second pass still does once VIC-1b lands.
 - **on a beam** – `?candidates` returns only the remaining cells that some beam
   passes through on the board with the pieces placed so far. A piece anywhere
   else cannot change the light.
@@ -194,6 +195,300 @@ pruning.
 3. Keep the 60 s cap idea in the game: a hint request should time out, not
    hang.
 
+### What became of them (MS3, Dec 5)
+
+1. **Adopted, landing in VIC-1b.** On-beam pruning becomes the default
+   `?candidates` in `solve`, and the every-cell search runs whenever the pruned
+   one returns `None`.
+2. **Cut, and the reasoning above was wrong.** Choosing the next piece by kind
+   does not make pruning complete. The gap is not piece order: it is a piece
+   that lies on no beam in the finished solution and has to be parked somewhere
+   harmless. `solver.mli` promises every piece given is placed, so such a piece
+   exists, and an on-beam hook never offers it a cell in any order. The
+   smallest case needs one piece: a source firing straight into a target that
+   is already lit, where the only solution parks the mirror off the beam
+   entirely. So completeness comes from the unconditional fallback in item 1,
+   not from the piece order. Choosing by kind would also have cost us speed on
+   every level with pieces of different kinds, since each arrangement then
+   becomes reachable by every order; the 24x saving measured above applies only
+   to levels whose pieces are all identical.
+3. **Adopted in a different unit, landing in VIC-2a.** The cap counts traces
+   rather than seconds, so the answer depends only on the board, the pieces and
+   the budget. A test can then assert that a given board and budget give up,
+   which no wall-clock budget allows, and nothing in `lib/` may read the clock
+   anyway. The budgets are read off the tables above: the worst pruned case
+   here is 2 720 traces, so `is_dead_end` allows 20 000 and `hint` was given
+   50 000. VIC-3 below then measured both in a browser and lowered `hint` to
+   20 000: the extra traces could only be spent on a board with no answer, and
+   cost 0.8 s of frozen page to return the same `None`.
+   `count_solutions` is deliberately left uncapped — it returns an `int`, which
+   has no way to say "I ran out", so a budget there would mean quietly
+   returning a number lower than the truth. Its `?limit` is the only bound.
+
+The numbers in this note were all measured with the every-cell default, which
+is what `solve` did when they were taken. They stand as measured, but once
+item 1 lands "solve" means something different, so they are not comparable with
+anything measured after it.
+
+## The budgets in a browser (VIC-3)
+
+**Question.** The budgets item 3 above settled on were read off the native
+tables in this file: `is_dead_end` allows 20 000 traces, and `hint` was given
+50 000. D31 then moved the game into the browser, where the solver runs on the
+same single thread that draws the board, and no `js_of_ocaml` figure existed
+anywhere in this repository. What do those budgets cost there, and should they
+change?
+
+**Answer in one line.** A trace costs 3.3 times as much in the browser as it
+does natively, so 20 000 traces is a third of a second of frozen page on an 8x8
+board and 50 000 is five sixths of a second; `is_dead_end`'s 20 000 is the right
+number and stays, `hint`'s 50 000 bought nothing and has been lowered to 20 000,
+and `count_solutions ~limit:2` — which has no budget at all, by design — freezes
+the page for six seconds on a 7x7 board and must not be called from the UI
+thread.
+
+### Set-up
+
+- Measured on `origin/main` plus the VIC-1b and VIC-2a work, so `Solver`'s
+  budgeted questions were in place. That work is PR #37; the measurements were
+  taken at the commit before `eaf85f9`, which is the commit that then acted on
+  them. OCaml 5.3.0, dune 3.24.2, js_of_ocaml 6.2.0, switch `cs3110-2026fa`.
+  `dune build` and every test suite passed in that tree.
+- Apple silicon Mac, macOS 26.6.2. Browser: **Google Chrome 156**, a real
+  browser and not `node`, with the page served over `http://127.0.0.1`. The
+  constraint being measured is a blocked UI thread, which only a browser has.
+- Times are **wall-clock milliseconds** on both sides — `Unix.gettimeofday`
+  natively, `performance.now ()` in the page — not the CPU seconds the tables
+  above use. A player waits on a wall clock, and the browser half can read
+  nothing else. The two halves of this note are therefore not comparable with
+  the CPU-second tables above, only with each other.
+- Budgets stay in traces and timings stay in milliseconds. No figure below is
+  one converted into the other.
+- Levels are the three difficulty presets built by `Generator.generate`
+  (Easy 6x6/2, Medium 7x7/3, Hard 8x8/4), seed 1 unless a row says otherwise —
+  the boards the game actually deals, rather than the hand-drawn levels above.
+- Harness: [`solver-timing/jsoo/`](solver-timing/jsoo/). `lib/` is untouched and
+  still has no clock, no I/O and no `js_of_ocaml`; the clock is passed into the
+  shared half as an argument and the two mains supply it.
+- A call that takes under 200 ms is run again until the total passes 200 ms, and
+  the mean of those runs is what the table reports; the functions are pure and
+  deterministic, so every repeat does the same work. A call over 200 ms is
+  reported as the one run it took. The first call in a fresh page is dearer than
+  the mean, which matters because it is the one the player waits for: `hint` on
+  the Easy board took 17.3 ms cold against a 1.7 ms mean on the dev build, and
+  `hint` on the no-solution Hard board took 1.67 s where a warm run of the same
+  budget took 0.79 s.
+
+### Results
+
+Both halves, seed 1, same boards, same cases. "no solution" is a board whose
+source fires into a wall one cell away, so no beam leaves it, the target is
+never lit and no placement of any piece can change that — the board the budgets
+exist for, since the budget is never approached on a board that has an answer.
+
+| preset | board | call | answer | native ms | browser ms | JS / native |
+|---|---|---|---|---|---|---|
+| Easy | fresh | `hint` | `Some mirror \ (1,4)` | 0.067 | 0.240 | 3.6 |
+| Easy | fresh | `is_dead_end` | `` `Solvable `` | 0.063 | 0.234 | 3.7 |
+| Easy | one piece left | `is_dead_end` | `` `Solvable `` | 0.066 | 0.200 | 3.0 |
+| Easy | no solution | `is_dead_end` | `` `Dead_end `` | 49.98 | 158.6 | 3.2 |
+| Easy | no solution | `hint` | `None` | 50.73 | 162.5 | 3.2 |
+| Easy | no solution, 1 piece in hand | `is_dead_end` | `` `Dead_end `` | 0.336 | 1.11 | 3.3 |
+| Easy | no solution, 2 pieces in hand | `is_dead_end` | `` `Dead_end `` | 49.40 | 161.6 | 3.3 |
+| Easy | fresh | `count_solutions ~limit:2` | `2` | 10.05 | 33.6 | 3.3 |
+| Medium | fresh | `hint` | `Some mirror / (3,5)` | 2.616 | 7.74 | 3.0 |
+| Medium | fresh | `is_dead_end` | `` `Solvable `` | 2.351 | 7.81 | 3.3 |
+| Medium | one piece left | `is_dead_end` | `` `Solvable `` | 0.043 | 0.143 | 3.3 |
+| Medium | no solution | `is_dead_end` | **`` `Unknown ``** | 75.71 | 254.7 | 3.4 |
+| Medium | no solution | `hint` | `None` | 181.4 | 629.9 | 3.5 |
+| Medium | no solution, 1 piece in hand | `is_dead_end` | `` `Dead_end `` | 0.590 | 1.96 | 3.3 |
+| Medium | no solution, 2 pieces in hand | `is_dead_end` | **`` `Unknown ``** | 76.12 | 241.7 | 3.2 |
+| Medium | fresh | `count_solutions ~limit:2` | `2` | 1 815.9 | **5 986.7** | 3.3 |
+| Hard | fresh | `hint` | `Some mirror \ (7,2)` | 3.935 | 13.45 | 3.4 |
+| Hard | fresh | `is_dead_end` | `` `Solvable `` | 3.868 | 13.31 | 3.4 |
+| Hard | one piece left | `is_dead_end` | `` `Solvable `` | 0.203 | 0.719 | 3.5 |
+| Hard | no solution | `is_dead_end` | **`` `Unknown ``** | 98.04 | 326.5 | 3.3 |
+| Hard | no solution | `hint` | `None` | 241.8 | 844.8 | 3.5 |
+| Hard | no solution, 1 piece in hand | `is_dead_end` | `` `Dead_end `` | 1.019 | 3.42 | 3.4 |
+| Hard | no solution, 2 pieces in hand | `is_dead_end` | **`` `Unknown ``** | 101.5 | 343.4 | 3.4 |
+| Hard | fresh | `count_solutions ~limit:2` | `2` | 400.0 | 1 359.1 | 3.4 |
+
+**The ratio is 3.3, and it barely moves.** Over all 24 rows it is 3.0 to 3.7,
+with no trend by board size, by call or by how long the call takes. It is the
+same for the dev and the release profile: the release bundle is 123 KB against
+3.1 MB and its first call is an order of magnitude cheaper, but on the search
+loop the two are within 10 % of each other (ladder below). A reader who wants a
+browser figure for any row of the native tables above can multiply by 3.3,
+bearing in mind those rows are CPU seconds and these are wall clock.
+
+The `` `Unknown `` rows are the point of the exercise. Every one of them is a
+budget spent in full for an answer that `solver.mli` says must not be shown to
+the player: a third of a second of frozen page, after a move, that reports
+nothing.
+
+### What a budget costs, measured as a budget
+
+`is_dead_end` is the only budgeted call whose budget is an argument, so running
+it at several budgets on a board it cannot settle prices a trace without the
+harness having to count anything.
+
+| preset | budget | native ms | browser ms | answer |
+|---|---|---|---|---|
+| Easy | 5 000 | 13.8 | 73.8 | `` `Unknown `` |
+| Easy | 10 000 | 27.1 | 95.0 | `` `Unknown `` |
+| Easy | 20 000 | 45.7 | 155.4 | `` `Dead_end `` |
+| Easy | 50 000 | 45.7 | 151.8 | `` `Dead_end `` |
+| Medium | 5 000 | 18.4 | 63.2 | `` `Unknown `` |
+| Medium | 10 000 | 37.4 | 120.9 | `` `Unknown `` |
+| Medium | 20 000 | 73.5 | 246.4 | `` `Unknown `` |
+| Medium | 50 000 | 183.2 | 594.8 | `` `Unknown `` |
+| Hard | 5 000 | 23.8 | 83.8 | `` `Unknown `` |
+| Hard | 10 000 | 47.7 | 160.1 | `` `Unknown `` |
+| Hard | 20 000 | 96.8 | 317.4 | `` `Unknown `` |
+| Hard | 50 000 | 237.1 | 788.2 | `` `Unknown `` |
+
+Easy settles inside 20 000 traces, so its last two rows measure the same work,
+and its two small browser rows are inflated by warm-up. Taking the slope from
+5 000 to 50 000, so the fixed cost of setting the search up drops out, one trace
+costs **3.7 µs native and 11.8 µs in the browser** on a 7x7 board and **4.7 µs
+native and 15.7 µs in the browser** on an 8x8 — a ratio of 3.2 and 3.3. The dev
+profile gives 13.1 µs and 17.0 µs, 8 to 11 % slower.
+
+Those are floors, not averages over real play. The board here has no live beam,
+and the pruning hook traces a partial board on every call without that counting
+as a trace. On the Hard fresh board the search answers `` `Solvable `` after 496
+traces in 3.9 ms native, which is 7.8 µs of wall clock per counted trace. A
+budget bought on this ladder therefore buys at most the time the ladder says,
+and on a board with light moving through it rather less.
+
+### How big the questions actually are
+
+On the no-solution board. Trace counts do not depend on the platform — that is
+what `max_steps` was given a unit of traces for — so these were measured once,
+by bisecting on the public `?max_steps` until the answer stops being
+`` `Unknown ``. Nothing here is a combinatorial bound.
+
+| preset | pieces in hand | traces both passes make when they run to the end |
+|---|---|---|
+| Easy (6x6, 33 empty cells) | 1 | 132 |
+| Easy | 2 | 16 896 |
+| Medium (7x7, 46 empty) | 1 | 184 |
+| Medium | 2 | 33 120 |
+| Medium | 3 | 5 829 120 |
+| Hard (8x8, 61 empty) | 1 | 244 |
+| Hard | 2 | 58 560 |
+
+And, on the generated boards, the budget a *successful* search needs — the
+smallest `max_steps` at which the answer is `` `Solvable ``, which is also the
+budget `hint` needs to return something:
+
+| | Easy fresh | Medium fresh | Hard fresh | any preset, one piece left |
+|---|---|---|---|---|
+| seeds 1–8, worst | 50 | 4 196 | **10 262** | 37 |
+| seeds 1–8, median | 10 | 605 | 461 | 8 |
+
+### What the numbers say
+
+**Neither budget is reached on a board that has an answer.** Every generated
+level is solvable by construction, and on a solvable board the pruned pass finds
+a solution in tens to thousands of traces: 13.5 ms in the browser for `hint` on
+the hardest fresh board, 0.7 ms once the player is down to their last piece. The
+budgets are spent only on a board with no solution — that is, only after the
+player has broken the level, which is exactly when a dead-end warning is wanted.
+
+**`is_dead_end` at 20 000 traces cannot say `` `Dead_end `` above 6x6 unless one
+piece is left.** `solver.mli` said `` `Dead_end `` was reachable "on a small
+board, and on any board once the player is down to their last piece or two". The
+first two thirds of that were right; **"or two" was wrong**. Two pieces in hand
+needs 33 120 traces on 7x7 and 58 560 on 8x8, both over the budget, and both
+measured rows come back `` `Unknown ``. Only 6x6 with two pieces fits, at 16 896.
+
+**The boards above are not the boards the game deals.** The tables earlier in
+this file were built with `Generator.construct`, which stops at three pieces, so
+nothing in them is a four-piece generated level and nothing in them is a preset
+with decoy walls. `hint`'s budget was justified by "the worst case measured … is
+2 720 traces", which is the 8x8 three-piece pruned row, "so this leaves room for
+boards harder than any in the repository". A plain
+`Generator.generate ~seed:8 ~difficulty:Hard` needs 10 262 traces to yield a
+hint — 3.8 times that figure. 50 000 still covered it, so the budget was not
+wrong, but the margin was a quarter of what the comment claimed, and the preset
+boards deserve a row of their own in the tables above.
+
+**20 000 is the right number for `is_dead_end`, and it is a tighter fit than it
+looks.** It has to cover two things. It has to cover finding a solution, whose
+worst case over 24 generated boards was 10 262 traces (Hard, seed 8) — so
+anything much under 20 000 would start returning `` `Unknown `` on boards that
+have an answer. And it has to cover the exhaustive passes that can finish:
+132/184/244 traces with one piece left, and 16 896 for the 6x6 two-piece case.
+20 000 is the smallest round number above both. The next question up — 7x7 with
+two pieces, 33 120 traces — sits between the measured 20 000 and 50 000 rows of
+the ladder, so between 0.25 s and 0.59 s of frozen page. Raising the budget far
+enough to settle a full Medium hand would need 5 829 120 traces; at the 11.8 µs
+a trace costs there, that projects to **about 69 s** with the page frozen.
+
+**`hint`'s 50 000 bought nothing and cost 0.79 s.** The extra 30 000 traces over
+`is_dead_end`'s budget could only ever be spent on a board where the search was
+going to come back empty-handed, because no solvable board measured here needed
+more than 10 262 traces and none in the tables above needed more than 2 720. And
+when it was spent, the answer was `None`, which `solver.mli` is explicit is not
+a claim that the board is lost — so the player waited 0.79 to 0.84 s with the
+page frozen to be told nothing. At 20 000 the same `None` costs 0.32 to 0.34 s.
+
+**`count_solutions ~limit:2` is the real problem, and it is not a budget
+problem.** It froze the page for **6.0 s** on the Medium board and 1.4 s on the
+Hard one. It walks every cell with no pruning and has no trace budget, by
+design: an `int` cannot say "I ran out", and giving it one without changing the
+return type would make it silently under-report. `?limit` is the only brake, and
+`~limit:2` was already the cheapest useful question. Six seconds on the UI thread
+is not a hint budget to tune; it is a call that must not be made from the thread
+that draws. The generator should ask it while building a level, not the page
+while a player waits — and if the page ever needs it, the return type has to
+grow a way to say it gave up before a budget can be added.
+
+**The UI thread really is blocked.** The harness runs a `requestAnimationFrame`
+spinner in plain JavaScript beside the OCaml. On every row that ran as a single
+call, the longest frame equals the measured time to the tenth of a millisecond —
+6 038.5 ms for Medium `count_solutions`, 844.9 ms for Hard `hint` on the
+no-solution board. Nothing is drawn for that whole time.
+
+### What came of these (VIC-3, Dec 5)
+
+1. **`Solver.is_dead_end` keeps 20 000 traces.** Unchanged, now for a reason
+   that is measured rather than borrowed from the pruned column: 10 262 traces
+   is the worst solvable board measured, 16 896 is the 6x6 two-piece exhaustive
+   pass, and 20 000 is the smallest round number above both. It costs 0.32 to
+   0.34 s of frozen page on 8x8 in the worst case.
+2. **`Solver.hint`: 50 000 → 20 000. Landed** in `eaf85f9` on PR #37. Nothing
+   measured needs more, and the difference was 0.8 s of frozen page against
+   0.33 s for the same `None`. The two budgets are now one number, which is also
+   one fewer thing to justify.
+3. **`solver.mli`'s "last piece or two" corrected to "last piece", and "a
+   fraction of a second" replaced by the measured figures. Landed** in the same
+   commit. Two pieces in hand is 33 120 traces on 7x7 and 58 560 on 8x8, both
+   over any budget worth paying for.
+4. **Open, and it belongs to whoever wires the UI: do not call
+   `count_solutions` from the page.** Six seconds frozen on a 7x7 board. SOH-2
+   calls it from the generator, which is the right place — while a level is
+   being built, not while a player waits. If it ever has to move to the page, it
+   needs a return type that can admit exhaustion before it can be given a
+   budget.
+5. **A caveat that does not expire.** These figures are one laptop and one
+   browser. A phone or a low-end laptop will be slower, and the ratio, not the
+   milliseconds, is the part to carry over.
+
+One packaging note that falls out of this work. The project itself needs two
+js_of_ocaml packages and no more: `js_of_ocaml`, which `bin/web/dune` lists as a
+library, and `js_of_ocaml-compiler`, which is what `(modes js)` invokes to turn
+the bytecode into JavaScript — a build tool rather than a library anything
+opens. The browser half of this harness additionally uses the `##` method-call
+syntax, so reproducing it needs `js_of_ocaml-ppx`, a third separate OPAM
+package; nothing in `lib/`, `bin/` or `test/` needs it. All three are in the
+`cs3110-2026fa` switch, so nothing here fails to build, but a grader starting
+from a fresh switch needs the first two named — they belong in `AUTHORS.md`'s
+library table and in `INSTALL.md`. `js_of_ocaml-lwt` is not used anywhere in
+this project, and neither are `batteries`, `csv`, `lwt` or `bisect_ppx`; naming
+a package we do not use would cost a grader an install for nothing.
+
 ## Reproducing
 
 From the repository root, on a branch that has `Solver.solve`:
@@ -210,3 +505,58 @@ rm -r bench
 `bench/` is deliberately not committed: adding a build target is a dune change
 the team decides together. The harness never prints from `lib/`; it is its own
 executable.
+
+### The browser half (VIC-3)
+
+On a branch that has the VIC-2a budgets. The dune files are written by the
+recipe rather than kept beside the sources: a dune file under `docs/` would
+itself be a build target, which is the thing this harness is arranged to avoid.
+
+```
+mkdir -p bench/native bench/js
+cp docs/investigations/solver-timing/jsoo/bench_core.ml \
+   docs/investigations/solver-timing/jsoo/run_bench.py bench/
+cp docs/investigations/solver-timing/jsoo/bench_native.ml bench/native/
+cp docs/investigations/solver-timing/jsoo/bench_js.ml \
+   docs/investigations/solver-timing/jsoo/index.html bench/js/
+printf '(library\n (name bench_core)\n (modules bench_core)\n (libraries lumen))\n' \
+  > bench/dune
+printf '(executable\n (name bench_native)\n (modules bench_native)\n (libraries lumen bench_core unix))\n' \
+  > bench/native/dune
+printf '(executable\n (name bench_js)\n (modes js)\n (modules bench_js)\n (preprocess (pps js_of_ocaml-ppx))\n (libraries lumen bench_core js_of_ocaml))\n' \
+  > bench/js/dune
+
+dune build bench/native/bench_native.exe bench/js/bench_js.bc.js
+python3 bench/run_bench.py
+dune exec bench/native/bench_native.exe -- trace-cost
+dune exec bench/native/bench_native.exe -- thresholds
+dune exec bench/native/bench_native.exe -- hint-cost
+```
+
+The four commands give, in order: the native column of the results table, the
+budget ladder, the exhaustive-pass trace counts, and the traces a hint needs.
+`run_bench.py` runs one case per process so it can put a wall-clock cap on
+`count_solutions`, which has no budget and cannot be interrupted from inside
+OCaml. `BENCH_SEED=N` changes the seed.
+
+For the browser half, build both profiles and serve the page:
+
+```
+mkdir -p /tmp/lumen-bench
+cp bench/js/index.html /tmp/lumen-bench/
+cp _build/default/bench/js/bench_js.bc.js /tmp/lumen-bench/bench_js.dev.js
+dune build --profile release bench/js/bench_js.bc.js
+cp _build/default/bench/js/bench_js.bc.js /tmp/lumen-bench/bench_js.release.js
+chmod u+w /tmp/lumen-bench/*.js
+python3 -m http.server 8799 --directory /tmp/lumen-bench
+```
+
+Then open `http://127.0.0.1:8799/index.html?build=release` in a browser.
+`?cases=easy/hint,hard/count2` runs a subset, `?seed=N` changes the seed, and
+`#trace-cost` runs the ladder. Rows appear in the page and on the console as
+they finish, and the spinner beside them stops for exactly as long as each call
+holds the thread.
+
+Finish with `rm -r bench /tmp/lumen-bench`. `lib/` is unchanged throughout, with
+no clock, no I/O and no `js_of_ocaml` in it — the harness takes its clock as an
+argument and the library never learns which one it got.
