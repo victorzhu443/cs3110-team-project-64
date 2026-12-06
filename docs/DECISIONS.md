@@ -55,6 +55,7 @@ the current record.
 | D37 | The loop check holds cell, direction and color (changes D25; resolves the splitter loop question). | DECIDED |
 | D38 | Filter and one-sided mirror: constructor shapes, level characters, rotation, and no turning a filter. | PROPOSED |
 | D39 | Saved progress is plain text: a version line, then one line per solved level with its fewest moves and hints. | PROPOSED |
+| D41 | Pruning is complete only because of the exhaustive fallback, not because of piece order. Choosing the next piece by kind is cut. | DECIDED |
 
 ## Decisions since Nov 17
 
@@ -416,3 +417,21 @@ Rule details each owner proposes in their `.mli` and records here (plan
 section 5.4): which pieces rotate and through how many orientations (Akshay);
 placing a piece in a source's first cell (Akshay); the level file characters
 (Akshay).
+
+### D41 — Pruning completeness comes from the fallback, not the piece order (VIC-1b)
+
+- **What:** `Solver.solve` prunes to the cells a beam passes through, and runs
+  the every-cell search whenever the pruned search returns `None`. The planned
+  change to choose the next piece by kind is cut.
+- **Alternatives:** choose the next piece by kind, as
+  `docs/investigations/solver-timing.md` recommended; or prune without a
+  fallback.
+- **Why:** on-beam pruning cannot see a piece that lies on no beam in the
+  finished solution, and `solver.mli` promises every piece given is placed, so
+  such a piece can exist. One piece is enough to show it: a source firing into
+  a target that is already lit, where the only solution parks the mirror off
+  the beam. No piece order fixes that, so the fallback is what makes `solve`
+  exhaustive, and the piece-order change would have cost speed on any level
+  whose pieces are not all identical.
+- **Who agreed:** Victor, Dec 5, as solver owner. Raised for the record because
+  it reverses a recommendation already committed in the timing investigation.

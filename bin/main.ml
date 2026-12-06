@@ -5,6 +5,7 @@ let help =
   place ROW COL PIECE ORIENTATION
   rotate ROW COL
   remove ROW COL
+  hint
   help
   quit
 Pieces: mirror, splitter. Orientations: - / | \|}
@@ -23,8 +24,8 @@ let read_progress = function
       if not (Sys.file_exists path) then (Progress.empty, true)
       else
         match
-          In_channel.with_open_text path In_channel.input_all
-          |> Progress.of_string
+          In_channel.with_open_text path In_channel.input_all |> fun data ->
+          if data = "" then Ok Progress.empty else Progress.of_string data
         with
         | Ok progress -> (progress, true)
         | Error _ | (exception Sys_error _) ->
@@ -49,11 +50,14 @@ let write_progress path progress =
 
 let print_best key progress =
   match Progress.get key progress with
-  | Some record -> Printf.printf "Best moves: %d\n" record.best_moves
+  | Some record ->
+      Printf.printf "Best moves: %d\nBest hints: %d\n" record.best_moves
+        record.best_hints
   | None -> ()
 
 let rec play ~color ~finish game =
   print_string (Render.render ~color game);
+  Printf.printf "Hints used: %d\n" (Game.hint_count game);
   if Game.is_won game then (
     print_endline "You solved the level!";
     finish game)
@@ -64,6 +68,19 @@ let rec play ~color ~finish game =
     flush stdout;
     match input_line stdin with
     | exception End_of_file -> print_newline ()
+    | line when String.trim line = "hint" ->
+        let game =
+          match Solver.hint (Game.board game) (Game.pieces_left game) with
+          | None ->
+              print_endline "No hint available.";
+              game
+          | Some { at; piece } ->
+              Printf.printf "Hint: place %s at row %d, column %d.\n"
+                (Types.string_of_piece piece)
+                at.row at.col;
+              Game.record_hint game
+        in
+        play ~color ~finish game
     | line -> (
         match Game.parse_command line with
         | Ok Game.Quit -> ()
@@ -72,7 +89,14 @@ let rec play ~color ~finish game =
             play ~color ~finish game
         | Ok (Game.Move move) -> (
             match Game.apply game move with
-            | Ok next -> play ~color ~finish next
+            | Ok next ->
+                let pieces = Game.pieces_left next in
+                if
+                  List.length pieces <= 1
+                  && (not (Game.is_won next))
+                  && Solver.is_dead_end (Game.board next) pieces = `Dead_end
+                then print_endline "Dead end.";
+                play ~color ~finish next
             | Error error ->
                 print_endline (Game.string_of_move_error error);
                 play ~color ~finish game)
@@ -99,8 +123,8 @@ let () =
               if writable then read_progress save_path else (progress, false)
             in
             let updated =
-              Progress.record_win key ~moves:(Game.move_count game) ~hints:0
-                current
+              Progress.record_win key ~moves:(Game.move_count game)
+                ~hints:(Game.hint_count game) current
             in
             print_best key updated;
             match save_path with

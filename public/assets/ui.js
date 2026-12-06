@@ -5,11 +5,12 @@ const board = document.getElementById("board");
 const status = document.getElementById("status");
 const piece = document.getElementById("piece");
 const orientation = document.getElementById("orientation");
+const hint = document.getElementById("hint");
 const reset = document.getElementById("reset");
 const generator = document.getElementById("generator");
 const seed = document.getElementById("seed");
 const difficulty = document.getElementById("difficulty");
-const tutorial = document.getElementById("tutorial");
+const tutorial = document.getElementById("return-to-tutorial");
 const progressStatus = document.getElementById("progress-status");
 const progressKey = "lumen-progress-v1";
 const size = 48;
@@ -148,6 +149,10 @@ function render() {
   }
   status.textContent = view.message || (view.won ? "You solved the level!" : "");
   status.classList.toggle("won", view.won && !view.message);
+  hint.disabled = view.won;
+  document.getElementById("hints-used").textContent = view.hintsUsed;
+  document.getElementById("dead-end").hidden = !view.deadEnd;
+  document.getElementById("best-hints").textContent = view.bestHints ?? "";
   document.getElementById("best-record").hidden = view.bestMoves === null;
   document.getElementById("best-moves").textContent = view.bestMoves ?? "";
 }
@@ -206,6 +211,7 @@ function showLevel(next) {
 if (!api || api.loadError) {
   status.textContent = api?.loadError || "The game could not load.";
   reset.disabled = true;
+  hint.disabled = true;
   for (const control of generator.elements) control.disabled = true;
 } else {
   board.addEventListener("click", (event) => {
@@ -244,7 +250,11 @@ if (!api || api.loadError) {
       showLevel(next);
     }
   });
-  tutorial.addEventListener("click", () => showLevel(api.tutorial()));
+  tutorial.addEventListener("click", () => showLevel(api.tutorial("tutorial01")));
+  hint.addEventListener("click", () => {
+    view = api.hint();
+    render();
+  });
   reset.addEventListener("click", () => showLevel(api.reset()));
   readProgress();
   view = api.reset();

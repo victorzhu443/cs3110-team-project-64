@@ -63,7 +63,7 @@ let beam_data (segment : Tracer.segment) =
       ("color", str (color_hex segment.color));
     |]
 
-let game_data ~name ~message ~best game =
+let game_data ~name ~message ~best ~dead_end game =
   let board = Game.board game in
   let rows, cols = (Board.rows board, Board.cols board) in
   let traced = Tracer.trace board in
@@ -112,6 +112,14 @@ let game_data ~name ~message ~best game =
              (Option.map
                 (fun (record : Progress.record) -> record.best_moves)
                 best)) );
+      ("hintsUsed", field (Game.hint_count game));
+      ( "bestHints",
+        field
+          (Js.Opt.option
+             (Option.map
+                (fun (record : Progress.record) -> record.best_hints)
+                best)) );
+      ("deadEnd", bool dead_end);
       ("won", bool traced.all_lit);
     |]
 
@@ -137,27 +145,31 @@ let parse_seed seed =
   if
     digits <> ""
     && String.for_all (function '0' .. '9' -> true | _ -> false) digits
-  then int_of_string_opt seed
+  then Option.map Int32.to_int (Int32.of_string_opt seed)
   else None
 
 let () =
   let api =
-    match Level.of_string Tutorial.text with
-    | Error error -> obj [| ("loadError", str (Level.string_of_error error)) |]
-    | Ok tutorial ->
+    match Tutorials.level "tutorial01" with
+    | None -> obj [| ("loadError", str "Tutorial 1 is missing.") |]
+    | Some (Error error) ->
+        obj [| ("loadError", str (Level.string_of_error error)) |]
+    | Some (Ok tutorial) ->
         let level = ref tutorial in
         let key = ref "tutorial01" in
         let current = ref (Game.start tutorial) in
         let progress = ref Progress.empty in
+        let dead_end = ref false in
         let view message =
           game_data ~name:(Level.name !level) ~message
             ~best:(Progress.get !key !progress)
-            !current
+            ~dead_end:!dead_end !current
         in
         let start level_key next =
           key := level_key;
           level := next;
           current := Game.start next;
+          dead_end := false;
           view ""
         in
         let generate seed difficulty =
@@ -165,12 +177,20 @@ let () =
             ( parse_seed (Js.to_string seed),
               Generator.difficulty_of_string (Js.to_string difficulty) )
           with
-          | None, _ -> view "Enter a whole-number seed in range."
-          | _, None -> view (Game.string_of_parse_error Game.Invalid_command)
+          | None, _ ->
+              view "Enter a whole-number seed from -2147483648 to 2147483647."
+          | _, None -> view "Unknown difficulty."
           | Some seed, Some difficulty -> (
               match Generator.generate ~seed ~difficulty with
               | Ok next -> start (Level.name next) next
               | Error error -> view (Generator.string_of_error error))
+        in
+        let select_tutorial key =
+          let key = Js.to_string key in
+          match Tutorials.level key with
+          | None -> view "Unknown tutorial."
+          | Some (Error error) -> view (Level.string_of_error error)
+          | Some (Ok next) -> start key next
         in
         let load_progress saved =
           match Progress.of_string (Js.to_string saved) with
@@ -180,6 +200,19 @@ let () =
               Js.bool true
         in
         let save_progress () = Js.string (Progress.to_string !progress) in
+        let hint () =
+          if Game.is_won !current then view ""
+          else
+            match
+              Solver.hint (Game.board !current) (Game.pieces_left !current)
+            with
+            | None -> view "No hint available."
+            | Some { at; piece } ->
+                current := Game.record_hint !current;
+                view
+                  (Printf.sprintf "Hint: place %s at row %d, column %d."
+                     (string_of_piece piece) at.row at.col)
+        in
         let act action row col piece orientation =
           if Game.is_won !current then view ""
           else
@@ -193,18 +226,23 @@ let () =
                 | Error error -> view (Game.string_of_move_error error)
                 | Ok game ->
                     current := game;
-                    if Game.is_won game then
+                    let won = Game.is_won game in
+                    let pieces = Game.pieces_left game in
+                    dead_end :=
+                      (not won)
+                      && List.length pieces <= 1
+                      && Solver.is_dead_end (Game.board game) pieces = `Dead_end;
+                    if won then
                       progress :=
                         Progress.record_win !key ~moves:(Game.move_count game)
-                          ~hints:0 !progress;
+                          ~hints:(Game.hint_count game) !progress;
                     view "")
         in
         obj
           [|
             ("reset", field (Js.wrap_callback (fun () -> start !key !level)));
-            ( "tutorial",
-              field (Js.wrap_callback (fun () -> start "tutorial01" tutorial))
-            );
+            ("tutorial", field (Js.wrap_callback select_tutorial));
+            ("hint", field (Js.wrap_callback hint));
             ("act", field (Js.wrap_callback act));
             ("generate", field (Js.wrap_callback generate));
             ("loadProgress", field (Js.wrap_callback load_progress));
