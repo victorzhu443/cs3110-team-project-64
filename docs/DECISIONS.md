@@ -435,9 +435,12 @@ mirror's shapes in `Types` are part of AKS-1 and need every owner's yes (D19).
   in `docs/investigations/solver-timing.md` correct.
 - **Who decided:** Sohan, as generator owner, Nov 30 (PR #24). Reviewed and
   approved by Alex and Akshay; merged Dec 5.
-- **Follow-up:** Hard with hints depends on the solver using on-beam pruning by
-  default (VIC-1/VIC-2). The unique-solution check (SOH-2) waits on
-  `Solver.count_solutions`.
+- **Follow-up (updated Dec 6):** the solver now uses on-beam pruning by
+  default, and `Solver.hint` exists (VIC-1b/VIC-2a, #37), so Hard levels can
+  have hints once the browser calls it. The unique-solution check (SOH-2, #38)
+  is merged: `generate_unique` checks Easy levels only, because proving a
+  Medium or Hard level unique takes about 20 s or more. `generate` itself is
+  unchanged.
 
 ## Still open
 
