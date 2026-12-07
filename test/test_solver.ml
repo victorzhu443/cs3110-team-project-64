@@ -570,6 +570,25 @@ let fallback_tests =
 
 (* ----- hint, count_solutions, is_dead_end (VIC-2a) -------------------- *)
 
+(* Two rows, three cells each. The red source faces east along row 0 and the
+   red target sits at (1,2), so the one mirror has to turn the beam south at
+   (0,2).
+
+       A..      A = source E red, a = target red, pieces: mirror
+       ..a
+
+   [\] at (0,2) exchanges E with S, so the beam leaves (0,2) southwards and
+   enters the target. [-] lies along the beam's own line, so the beam meets it
+   edge-on and stops in (0,2); the target stays dark. Both facts come from
+   {!Lumen.Tracer.reflect} (D22), not from running the search. *)
+let rotatable_corner =
+  "name: Rotatable corner\n\
+   pieces: mirror\n\
+   A..\n\
+   ..a\n\
+   A = source E red\n\
+   a = target red"
+
 (* The board for the de-duplication rule and for an exact trace count. Two
    rows of three, with two walls:
 
@@ -593,25 +612,6 @@ let fallback_tests =
    So there is exactly one arrangement that solves this board, and the search
    reaches it twice — once per order of the two identical mirrors. Counted as
    distinct solutions that is 1, not 2. *)
-(* Two rows, three cells each. The red source faces east along row 0 and the
-   red target sits at (1,2), so the one mirror has to turn the beam south at
-   (0,2).
-
-       A..      A = source E red, a = target red, pieces: mirror
-       ..a
-
-   [\\] at (0,2) exchanges E with S, so the beam leaves (0,2) southwards and
-   enters the target. [-] lies along the beam's own line, so the beam meets it
-   edge-on and stops in (0,2); the target stays dark. Both facts come from
-   {!Lumen.Tracer.reflect} (D22), not from running the search. *)
-let rotatable_corner =
-  "name: Rotatable corner\n\
-   pieces: mirror\n\
-   A..\n\
-   ..a\n\
-   A = source E red\n\
-   a = target red"
-
 let two_mirrors =
   "name: Two mirrors\n\
    pieces: mirror mirror\n\

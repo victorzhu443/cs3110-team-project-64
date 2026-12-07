@@ -162,9 +162,9 @@ val solve : Board.t -> Types.piece list -> placement list option
 
     {!solve} answers "how does this come out?". The three values below answer
     the three questions the UI and the generator ask instead: what should the
-    player do next, how many ways are there, and is this board already lost.
-    Each is a search over exactly the placements {!solve} considers, so each
-    inherits the guarantees above.
+    player do next, how many ways are there, and can the pieces left still
+    finish it. Each is a search over exactly the placements {!solve} considers,
+    so each inherits the guarantees above.
 
     Two of them are capped, because they answer while a player waits. The budget
     is a number of {i traces}, meaning complete placements judged, which is the
@@ -202,10 +202,10 @@ val hint : Board.t -> Types.piece list -> placement option
     [None] is not proof that the board is lost. The search is capped at
     {b 20 000 traces} — there is no argument to change it, because no caller
     needs one — so [None] means only that no solution was found inside that
-    budget; on a hard board a solution may exist and go unfound. Ask
-    {!is_dead_end} whether a board is actually lost — that is the value whose
-    whole purpose is to tell the difference, and it says [`Unknown] rather than
-    guessing.
+    budget; on a hard board a solution may exist and go unfound. {!is_dead_end}
+    can tell an unfound solution from none at all, and says [`Unknown] rather
+    than guessing — but only about the pieces still in hand; see there for what
+    its [`Dead_end] does not mean.
 
     The budget is what makes a hint cheap enough to offer on every click. A
     board that has a solution is usually answered far below it, because the
@@ -280,25 +280,30 @@ val is_dead_end :
     a particular board and budget give [`Unknown]. A wall-clock budget would
     have none of those properties.
 
-    The default is {b 20 000 traces}, the same budget {!hint} is given, chosen
-    because this is the question asked after every move the player makes rather
-    than on a click. It buys a decision in a fraction of a second, and that is
-    the constraint it is chosen for.
+    The default is {b 20 000 traces}, the same budget {!hint} is given. It is
+    sized for a caller that asks after every move the player makes — the game
+    itself shows no dead-end warning and does not call this function — so it
+    buys a decision in a fraction of a second, and that is the constraint it is
+    chosen for.
 
     {b What that budget can and cannot answer.} [`Solvable] is cheap and almost
-    always available: the pruned pass finds a solution in hundreds of traces on
-    the boards measured in [docs/investigations/solver-timing.md]. [`Dead_end]
-    is not, because proving it needs the every-cell pass to {i finish}, and
-    {!solve}'s own estimate above puts a board of 36 empty cells with two pieces
-    at about 20 000 traces on its own. So [`Dead_end] is reachable on a small
-    board, and on any board once the player is down to their {i last} piece,
-    where the exhaustive pass is 132 traces on a 6x6, 184 on a 7x7 and 244 on an
-    8x8. Two pieces in hand already costs 16 896 traces on a 6x6 and 33 120 on a
-    7x7, so above the smallest boards the honest answer with anything more than
-    one piece left is [`Unknown]. A caller that wants a warning it can rely on
-    should ask when few pieces remain, which is also when being stuck is worth
-    warning about. Raising the budget far enough to change this would cost a
-    visible pause after every move: the every-cell figures in that document run
+    always available: the pruned pass finds a solution in a few thousand traces
+    at most on the boards measured in [docs/investigations/solver-timing.md] (2
+    720 on 8x8 seed 2; 10 262 on the worst generated level). [`Dead_end] is not,
+    because proving it needs the every-cell pass to {i finish}, and {!solve}'s
+    own estimate above puts a board of 36 empty cells with two pieces at about
+    20 000 traces on its own. That is just over the default: the tutorial board
+    with its two pieces and no solution needs 20 728 traces for both passes, so
+    the default answers [`Unknown] there. [`Dead_end] is reachable on boards
+    with fewer empty cells, and on any board once the player is down to their
+    {i last} piece, where the exhaustive pass is 132 traces on a 6x6, 184 on a
+    7x7 and 244 on an 8x8. Two pieces in hand already costs at least 16 896
+    traces on a 6x6 and 33 120 on a 7x7 — the every-cell pass alone, on a board
+    with no beam — so above the smallest boards the honest answer with anything
+    more than one piece left is [`Unknown]. A caller that wants a warning it can
+    rely on should ask when few pieces remain, which is also when being stuck is
+    worth warning about. Raising the budget far enough to change this would cost
+    a visible pause on every call: the every-cell figures in that document run
     to millions of traces.
 
     The budget covers the whole question, both of {!solve}'s passes together, so
