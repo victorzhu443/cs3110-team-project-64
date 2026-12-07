@@ -5,12 +5,22 @@ const board = document.getElementById("board");
 const status = document.getElementById("status");
 const piece = document.getElementById("piece");
 const orientation = document.getElementById("orientation");
+const hint = document.getElementById("hint");
 const reset = document.getElementById("reset");
+const generator = document.getElementById("generator");
+const seed = document.getElementById("seed");
+const difficulty = document.getElementById("difficulty");
+const tutorial = document.getElementById("tutorial-pick");
+const filterColor = document.getElementById("filter-color");
+const face = document.getElementById("face");
+const progressStatus = document.getElementById("progress-status");
+const progressKey = "lumen-progress-v1";
 const size = 48;
 const gutter = 22;
 
 let view;
 let selected = { row: 0, col: 0 };
+let storageAvailable = true;
 
 const angles = { "-": 0, "/": -45, "|": 90, "\\": 45 };
 const directions = { N: -90, NE: -45, E: 0, SE: 45, S: 90, SW: 135, W: 180, NW: 225 };
@@ -81,11 +91,23 @@ function drawPiece(cell) {
         transform: `rotate(${angles[cell.orientation]} ${x} ${y})`,
         class: cell.kind,
       });
-    case "other":
+    case "filter":
       return svg("rect", {
-        x: x - 8, y: y - 8, width: 16, height: 16, rx: 3,
-        class: "piece-placeholder",
+        x: x - 11, y: y - 11, width: 22, height: 22, rx: 4,
+        fill: cell.color, "fill-opacity": 0.35,
+        stroke: cell.color === "#000000" ? "#b7c5d1" : cell.color, class: "filter",
       });
+    case "one-sided": {
+      const mirror = svg("g", {
+        class: "one-sided",
+        transform: `translate(${x} ${y}) rotate(${directions[cell.direction]})`,
+      });
+      mirror.append(
+        svg("line", { x1: -3, y1: -15, x2: -3, y2: 15, class: "mirror-back" }),
+        svg("line", { x1: 3, y1: -15, x2: 3, y2: 15, class: "mirror-front" }),
+      );
+      return mirror;
+    }
     default:
       return null;
   }
@@ -139,8 +161,17 @@ function render() {
   for (const field of ["mirrors", "splitters", "moves"]) {
     document.getElementById(field).textContent = view[field];
   }
-  status.textContent = view.won ? "You solved the level!" : view.message;
-  status.classList.toggle("won", view.won);
+  document.getElementById("filter-stock").hidden = view.filterColors.length === 0;
+  document.getElementById("one-sided-stock").hidden = !view.hasOneSided;
+  document.getElementById("filters").textContent = view.filters;
+  document.getElementById("oneSided").textContent = view.oneSided;
+  status.textContent = view.message || (view.won ? "You solved the level!" : "");
+  status.classList.toggle("won", view.won && !view.message);
+  hint.disabled = view.won;
+  document.getElementById("hints-used").textContent = view.hintsUsed;
+  document.getElementById("best-hints").textContent = view.bestHints ?? "";
+  document.getElementById("best-record").hidden = view.bestMoves === null;
+  document.getElementById("best-moves").textContent = view.bestMoves ?? "";
 }
 
 function action() {
@@ -148,7 +179,34 @@ function action() {
 }
 
 function updateControls() {
-  piece.disabled = orientation.disabled = action() !== "place";
+  const placing = action() === "place" && piece.value !== "";
+  piece.disabled = !placing;
+  for (const [control, relevant] of [
+    [orientation, piece.value === "mirror" || piece.value === "splitter"],
+    [filterColor, piece.value === "filter"],
+    [face, piece.value === "one-sided"],
+  ]) {
+    control.hidden = document.querySelector(`label[for="${control.id}"]`).hidden = !relevant;
+    control.disabled = !placing || !relevant;
+  }
+}
+
+function loadPieceChoices() {
+  const available = {
+    mirror: view.hasMirrors,
+    splitter: view.hasSplitters,
+    filter: view.filterColors.length > 0,
+    "one-sided": view.hasOneSided,
+  };
+  for (const option of piece.options) {
+    option.hidden = option.disabled = !available[option.value];
+  }
+  if (!available[piece.value]) {
+    const first = Array.from(piece.options).find((option) => !option.disabled);
+    piece.value = first?.value ?? "";
+  }
+  filterColor.replaceChildren(...view.filterColors.map((color) => new Option(color, color)));
+  updateControls();
 }
 
 function select(hit) {
@@ -158,15 +216,49 @@ function select(hit) {
 }
 
 function play(hit) {
-  if (view.won) return;
+  if (view.won || (action() === "place" && !piece.value)) return;
+  readProgress();
   select(hit);
-  view = api.act(action(), selected.row, selected.col, piece.value, orientation.value);
+  const setting = piece.value === "filter" ? filterColor : piece.value === "one-sided" ? face : orientation;
+  view = api.act(action(), selected.row, selected.col, piece.value, setting.value);
+  if (view.won) writeProgress();
+  render();
+}
+
+function readProgress() {
+  if (!storageAvailable) return;
+  try {
+    const saved = window.localStorage.getItem(progressKey);
+    if (saved === null || api.loadProgress(saved)) return;
+  } catch {
+    // Browsers can deny storage access for local files.
+  }
+  storageAvailable = false;
+  progressStatus.textContent = "Saved progress could not be read.";
+}
+
+function writeProgress() {
+  if (!storageAvailable) return;
+  try {
+    window.localStorage.setItem(progressKey, api.saveProgress());
+  } catch {
+    storageAvailable = false;
+    progressStatus.textContent = "Progress could not be saved.";
+  }
+}
+
+function showLevel(next) {
+  view = next;
+  selected = { row: 0, col: 0 };
+  loadPieceChoices();
   render();
 }
 
 if (!api || api.loadError) {
   status.textContent = api?.loadError || "The game could not load.";
   reset.disabled = true;
+  hint.disabled = true;
+  for (const control of generator.elements) control.disabled = true;
 } else {
   board.addEventListener("click", (event) => {
     const hit = event.target.closest(".cell-hit");
@@ -193,12 +285,29 @@ if (!api || api.loadError) {
   document.querySelectorAll('input[name="action"]').forEach((input) => {
     input.addEventListener("change", updateControls);
   });
-  reset.addEventListener("click", () => {
-    view = api.reset();
-    selected = { row: 0, col: 0 };
+  piece.addEventListener("change", updateControls);
+  tutorial.add(new Option("Choose a tutorial", ""));
+  tutorial.options[0].disabled = true;
+  for (const { key, name } of api.tutorials) tutorial.add(new Option(name, key));
+  tutorial.value = "tutorial01";
+  for (const name of api.difficulties) difficulty.add(new Option(name, name));
+  generator.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const next = api.generate(seed.value, difficulty.value);
+    if (next.message) {
+      view = next;
+      render();
+    } else {
+      tutorial.value = "";
+      showLevel(next);
+    }
+  });
+  tutorial.addEventListener("change", () => showLevel(api.tutorial(tutorial.value)));
+  hint.addEventListener("click", () => {
+    view = api.hint();
     render();
   });
-  view = api.reset();
-  updateControls();
-  render();
+  reset.addEventListener("click", () => showLevel(api.reset()));
+  readProgress();
+  showLevel(api.reset());
 }

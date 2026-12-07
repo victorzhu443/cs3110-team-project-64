@@ -43,6 +43,14 @@ val pieces_left : t -> Types.piece list
 val move_count : t -> int
 (** [move_count game] counts successful placements, rotations and removals. *)
 
+val hint_count : t -> int
+(** [hint_count game] is the number of hints shown to the player in this game.
+*)
+
+val record_hint : t -> t
+(** [record_hint game] records one hint shown to the player. The board,
+    inventory, and move count are preserved. Call only after finding a hint. *)
+
 val is_won : t -> bool
 (** [is_won game] holds when the tracer reports that every target is lit. *)
 

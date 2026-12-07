@@ -85,6 +85,23 @@ let test_remove_one_sided_restocks_n _ =
   assert_equal ~printer:pieces_printer [ One_sided_mirror N ]
     (Game.pieces_left removed)
 
+let test_start_has_no_hints _ =
+  assert_equal ~printer:string_of_int 0 (Game.hint_count (start_game ()))
+
+let test_record_hint_preserves_gameplay _ =
+  let game = start_game () in
+  let with_hint = Game.record_hint game in
+  assert_equal ~printer:string_of_int 1 (Game.hint_count with_hint);
+  assert_equal (Game.board game) (Game.board with_hint);
+  assert_equal (Game.pieces_left game) (Game.pieces_left with_hint);
+  assert_equal ~printer:string_of_int 0 (Game.move_count with_hint);
+  let placed = place_mirror with_hint in
+  let rotated = assert_ok (Game.apply placed (Rotate first_cell)) in
+  let removed = assert_ok (Game.apply rotated (Remove first_cell)) in
+  List.iter
+    (fun state -> assert_equal ~printer:string_of_int 1 (Game.hint_count state))
+    [ placed; rotated; removed ]
+
 let test_parse_valid _ =
   assert_equal
     (Ok (Game.Move (Place (first_cell, Mirror Slash))))
@@ -109,6 +126,9 @@ let () =
            >:: test_place_one_sided_any_way;
            "removing a one-sided mirror restocks it facing N"
            >:: test_remove_one_sided_restocks_n;
+           "a new game has no hints" >:: test_start_has_no_hints;
+           "a hint preserves gameplay and is retained across moves"
+           >:: test_record_hint_preserves_gameplay;
            "parse a valid placement" >:: test_parse_valid;
            "reject an invalid coordinate" >:: test_parse_invalid;
          ])
