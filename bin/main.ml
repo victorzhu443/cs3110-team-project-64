@@ -78,8 +78,8 @@ let rec play ~color ~finish game =
               Game.record_hint game
           | Some { piece = Types.Filter _ | Types.One_sided_mirror _; _ } ->
               print_endline
-                "The next step needs a filter or a one-sided mirror, which \
-                 only the browser version can place.";
+                "The hint here is a filter or a one-sided mirror, which only \
+                 the browser version can place.";
               game
           | Some _ | None ->
               print_endline "No hint available.";

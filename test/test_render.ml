@@ -57,6 +57,24 @@ let draws_one_sided_mirrors_and_filters _ =
     "@#o.....\n↑↗→↘↓↙←↖\nRGBYCMWK\nPieces left: none\nMoves: 8\n"
     (Render.render ~color:false game)
 
+let colors_the_new_pieces _ =
+  (* With color on, a filter takes its own color, and a black filter is drawn
+     black on white (30;47) so a dark terminal still shows it. A white source
+     is 37; the target is dark (2;) because the wall stops the beam. *)
+  let game =
+    "name: Color test\n\
+     pieces:\n\
+     A#a12\n\
+     A = source E white\n\
+     a = target white\n\
+     1 = filter red\n\
+     2 = filter black\n" |> Level.of_string |> Test_util.assert_ok |> Game.start
+  in
+  let first_line = List.hd (String.split_on_char '\n' (Render.render game)) in
+  assert_equal ~printer:String.escaped
+    "\027[37m@\027[0m#\027[2;37mo\027[0m\027[31mR\027[0m\027[30;47mK\027[0m"
+    first_line
+
 let () =
   run_test_tt_main
     ("render"
@@ -64,4 +82,5 @@ let () =
            "renders board and status" >:: renders_board_and_status;
            "draws one-sided mirrors and filters"
            >:: draws_one_sided_mirrors_and_filters;
+           "colors the new pieces" >:: colors_the_new_pieces;
          ])
