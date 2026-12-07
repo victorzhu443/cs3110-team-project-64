@@ -42,7 +42,7 @@ the current record.
 | D21 | Beams pass through targets; a target lights when the mix of every beam through it exactly equals its color. | DECIDED |
 | D22 | Tracer rules for paths, mirrors, sources, crossings and splitters. | DECIDED |
 | D23 | An agent may cross-check hand-worked expected answers after the human has written theirs. | DECIDED |
-| D24 | The terminal uses zero-based, row-first coordinates and counts each successful board edit as one move. | CHANGED by D32 (filter and one-sided mirror added; the terminal still places only mirror and splitter) |
+| D24 | The terminal uses zero-based, row-first coordinates and counts each successful board edit as one move. | DECIDED |
 | D25 | A looping beam stops before it repeats a cell and direction, and ends as a loop. | CHANGED by D37 (loop check by color) |
 | D26 | A splitter hit edge-on sends one beam; a splitter hit square-on sends one on and one back. | DECIDED |
 | D27 | A board with no targets counts as all lit. | DECIDED |
@@ -56,7 +56,7 @@ the current record.
 | D35 | Tracer rules for filters: keep the shared channels; stop with `Filtered_out` if none are left. | DECIDED |
 | D36 | Tracer rules for one-sided mirrors: the shiny face acts like a mirror; the back stops a beam with `Hit_mirror_back`. | DECIDED |
 | D37 | The loop check holds cell, direction and color (changes D25; resolves the splitter loop question). | DECIDED |
-| D38 | Filter and one-sided mirror: constructor shapes, level characters, rotation, and no turning a filter. | DECIDED (merged in #27) |
+| D38 | Filter and one-sided mirror: constructor shapes, level characters, rotation, and no turning a filter. | PROPOSED |
 | D39 | Saved progress is plain text: a version line, then one line per solved level with its fewest moves and hints. | DECIDED (both front ends built on it in #39) |
 | D41 | Pruning is complete only because of the exhaustive fallback, not because of piece order. Choosing the next piece by kind is cut. | DECIDED |
 
@@ -400,11 +400,13 @@ mirror's shapes in `Types` are part of AKS-1 and need every owner's yes (D19).
   every existing level file valid. Storing the facing makes the tracer's front
   and back test (D36) a direct comparison.
 - **Who decided:** Akshay, as Types, Board and Level owner, Dec 5, in #27.
-  Anvi said yes in review (D19); the entry then waited on the other owners.
-- **Status:** DECIDED. #27 merged with approvals from Anvi and Victor. No
-  separate yes from Alex or Sohan is recorded in this file; `Board`, `Level`,
-  `Game`, `Tracer`, `Solver`, `Render`, `Generator` and the browser front end
-  (`bin/web/main.ml`) now all match on these constructors.
+  Anvi said yes in review (D19); waiting on the other owners.
+- **Status:** PROPOSED until Alex and Sohan say yes (D19). #27 merged with
+  approvals from Anvi and Victor, and `Board`, `Level`, `Game`, `Tracer`,
+  `Solver`, `Render`, `Generator` and the browser front end
+  (`bin/web/main.ml`) all match on these constructors. Anvi is asking Alex and
+  Sohan on Dec 7; their answers go under "Who decided", and then this becomes
+  DECIDED.
 
 ### D39 — Saved progress format (AKS-3)
 
