@@ -10,13 +10,15 @@ version as a fallback. Each level is a grid with light sources, walls and
 colored targets. You get a small set of pieces — mirrors to turn a beam,
 splitters to send it two ways, filters that take colors out of a beam, and
 one-sided mirrors that reflect from their shiny side and block from the back —
-and you place and rotate them until every target is lit in the right color.
-Beams that reach the same target mix: red and blue make magenta.
+and you place them, turning the mirrors and splitters, until every target is
+lit in the right color. Beams that reach the same target mix: red and blue make
+magenta.
 
 Five tutorials teach the pieces. After that, levels are **generated** from a
-seed at Easy, Medium or Hard, and a solver checks that each one can be solved.
-The same solver gives hints and warns you when your current placement can no
-longer lead to any solution.
+seed at Easy, Medium or Hard. Each one is built backwards from a solution, so it
+can always be solved, and a solver can give you a hint. Filters and one-sided
+mirrors are placed in the browser; the terminal version handles mirrors and
+splitters.
 
 ## Team members
 
@@ -158,7 +160,6 @@ counts as one move.
   must follow: attribution, who decides what, pull requests, tests.
 - [MS2 plan](docs/MS2_PLAN.md) — scope, tasks, handoffs and reviewers for MS2.
 - [MS2 checklist](docs/MS2-CHECKLIST.md) — the 16 handoffs.
-- [MS3 plan](docs/MS3_PLAN.md) — scope, tasks, handoffs and reviewers for MS3.
 - [MS3 checklist](docs/MS3-CHECKLIST.md) — the MS3 handoffs.
 - [Level format](docs/LEVEL-FORMAT.md) — how level files are written, and the
   tutorial solutions.
