@@ -7,14 +7,4 @@
  (executable
   (name main)
   (modes js)
-  (libraries lumen js_of_ocaml))
- (rule
-  (target tutorial.ml)
-  (deps ../../levels/tutorial01.lvl)
-  (action
-   (with-stdout-to
-    %{target}
-    (progn
-     (echo "let text = {lumen|")
-     (cat %{deps})
-     (echo "|lumen}"))))))
+  (libraries lumen js_of_ocaml)))
