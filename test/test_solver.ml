@@ -570,6 +570,25 @@ let fallback_tests =
 
 (* ----- hint, count_solutions, is_dead_end (VIC-2a) -------------------- *)
 
+(* Two rows, three cells each. The red source faces east along row 0 and the
+   red target sits at (1,2), so the one mirror has to turn the beam south at
+   (0,2).
+
+       A..      A = source E red, a = target red, pieces: mirror
+       ..a
+
+   [\] at (0,2) exchanges E with S, so the beam leaves (0,2) southwards and
+   enters the target. [-] lies along the beam's own line, so the beam meets it
+   edge-on and stops in (0,2); the target stays dark. Both facts come from
+   {!Lumen.Tracer.reflect} (D22), not from running the search. *)
+let rotatable_corner =
+  "name: Rotatable corner\n\
+   pieces: mirror\n\
+   A..\n\
+   ..a\n\
+   A = source E red\n\
+   a = target red"
+
 (* The board for the de-duplication rule and for an exact trace count. Two
    rows of three, with two walls:
 
@@ -738,6 +757,26 @@ let question_tests =
       in
       assert_equal ~printer:(fun s -> s) (ask ()) (ask ()) );
     (* ----- is_dead_end ----- *)
+    ( "`Dead_end` is about the pieces left, not about the game being lost"
+    >:: fun _ ->
+      (* rotatable_corner with its one mirror already down at (0,2) as [-],
+         which stops the beam edge-on, and nothing left in hand. There is one
+         arrangement of [] and it does not light the target, so the answer is
+         [`Dead_end] by the contract. The player is not lost: one rotation
+         turns [-] into [\] and the beam reaches the target, which the second
+         half asserts by asking the same question of the rotated board. This is
+         the distinction a caller got wrong, so it is pinned here. *)
+      let l = level rotatable_corner in
+      let stuck =
+        Test_util.assert_ok ~msg:"placing the mirror should be legal"
+          (Board.place (Level.board l) (p 0 2) (Mirror Horizontal))
+      in
+      assert_equal `Dead_end (Solver.is_dead_end stuck []);
+      let turned =
+        Test_util.assert_ok ~msg:"rotating the mirror should be legal"
+          (Board.rotate stuck (p 0 2))
+      in
+      assert_equal `Solvable (Solver.is_dead_end turned []) );
     ( "a board no placement can solve is a dead end" >:: fun _ ->
       (* red_to_blue again: one empty cell, four forms, and no blue light
          anywhere. The pruned pass judges those four arrangements and the
