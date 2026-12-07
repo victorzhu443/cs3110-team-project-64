@@ -6,8 +6,10 @@ counts we expect, and how much does the pruning hook (`?candidates`) buy?
 **Answer in one line.** Brute force is fine up to 6×6 with three pieces (under
 five seconds), slow at 8×8 with three (up to half a minute) and does not finish
 8×8 with four mirrors within a minute. Offering only the cells a beam passes
-through cuts the work by a factor of 10² to 10⁴ and solves every level here in
-under 0.03 s. Pruning should be the default in MS3.
+through cuts the traces by a factor of about 200 to over 20 000 on nine of the
+ten levels and solves every level here in under 0.03 s; on the tenth, 6×6 seed
+1, it costs 124 traces where brute force needed 16. Pruning should be the
+default in MS3.
 
 ## Set-up
 
@@ -20,9 +22,12 @@ under 0.03 s. Pruning should be the default in MS3.
   [`solver-timing/levels.ml`](solver-timing/levels.ml). See "Reproducing"
   below.
 
-One trace of the tutorial board (6×7, three walls, two targets) costs
-**4.2 µs**. A search step, which applies the placements and then traces, costs
-7–9 µs.
+`bench.ml` also prints the cost of one trace of the tutorial board (6×7, three
+walls, two targets) before its table; that single-trace line is not reproduced
+here. A search step, which applies the placements and then traces, costs
+4.6–4.8 µs on the 6×6 levels and 7.5–8.4 µs on the 8×8 ones: CPU seconds
+divided by traces on the every-cell rows of the first table below, leaving out
+6×6 seed 1, which reads 0.000 s.
 
 ## Method
 
@@ -96,8 +101,8 @@ a = target red
 ### A second laptop (MS2 SOH-5, re-checked for MS3 SOH-1)
 
 Sohan re-ran the harness unchanged on Nov 22, at commit `cc4538a` (#17): Apple
-M4, 16 GB, macOS 27.0.1, OCaml 5.3.0, dune 3.24.2. One trace of the tutorial
-board costs **3.5 µs**.
+M4, 16 GB, macOS 27.0.1, OCaml 5.3.0, dune 3.24.2. The harness's single-trace
+line from that run is not reproduced here either.
 
 | level | pieces | search | traces | CPU s | result |
 |---|---|---|---|---|---|
@@ -136,11 +141,11 @@ board costs **3.5 µs**.
 - **Re-checked on Nov 30 at `59613bf`**, the start of MS3, on the same laptop
   with the commands under "Reproducing". `Solver`, `Tracer`, `Board` and
   `Generator` had not changed since `cc4538a`. The trace counts match on all 19
-  searches that finished, and every brute-force time is within 3 % of this
-  table (8×8 seed 2: 24.2 s). The four-mirror 8×8 search hit the cap again,
-  after 10.0 million traces. The single-trace figure came out at 5.8 µs that
-  time. It is one short measurement taken just after the build, so the search
-  times, which average over millions of traces, are the numbers to rely on.
+  searches that finished, every brute-force time is within 3 % of this table,
+  and the four-mirror 8×8 search hit the cap again. That run's own figures are
+  not tabulated here. Its single-trace line is one short measurement taken
+  just after the build, so the search times, which average over millions of
+  traces, are the numbers to rely on.
 
 ## What the numbers say
 
@@ -152,9 +157,9 @@ shape: 1.0 M traces at 6×6 with three pieces, 3.7 M at 8×8.
 
 **Pieces.** Each extra piece multiplies the space by about 4n. The 8×8
 four-mirror level has an upper bound of 58 × 57 × 56 × 55 × 4⁴ ≈ 2.6 billion
-traces, which is about five hours at 7 µs each; the run was stopped at 60 s and
-8 million traces. Three pieces on 8×8 is already the edge of what a player
-would wait for.
+traces, which is five and a half to six hours at the 7.5–8.4 µs an 8×8 step
+costs (see Set-up); the run was stopped at 60 s and 8 million traces. Three
+pieces on 8×8 is already the edge of what a player would wait for.
 
 **Where the solution sits matters more than the size.** Brute force on 6×6
 seed 1 found its answer after 16 traces and on seed 2 after 6 048: the search
@@ -163,10 +168,15 @@ and one near the bottom-right only after almost everything else. The table's
 brute-force times are therefore samples, not bounds. The pruned search barely
 depends on this, because it has so few cells to try.
 
-**Pruning.** Offering only on-beam cells cut the traces by 10² to 10⁴ and every
-level, including the one brute force could not finish, was solved in under
-0.03 s. The hook itself costs one extra trace per call, which the table does not
-count; with hundreds of calls at 4 µs each that is under a millisecond.
+**Pruning.** Offering only on-beam cells cut the traces by a factor of about 200
+to over 20 000 on nine of the ten levels (6×6 seed 5: 353 418 against 1 710;
+the 8×8 four-mirror level: more than 7 992 750 against 348), and every level,
+including the one brute force could not finish, was solved in under 0.03 s. It
+is not a saving everywhere: on 6×6 seed 1 brute force found the answer after 16
+traces and the pruned search took 124, 7.75 times as many. The hook itself
+costs one extra trace per call, which the table does not count; with hundreds
+of calls at about the cost of a search step (4.6–8.4 µs, see Set-up) that is a
+few milliseconds.
 
 **When pruning is complete.** The pruned search only considers a piece on a
 cell a beam already reaches, so it finds a solution only if the pieces can be
@@ -210,17 +220,22 @@ pruning.
    entirely. So completeness comes from the unconditional fallback in item 1,
    not from the piece order. Choosing by kind would also have cost us speed on
    every level with pieces of different kinds, since each arrangement then
-   becomes reachable by every order; the 24x saving measured above applies only
-   to levels whose pieces are all identical.
+   becomes reachable by every order; the saving from not permuting identical
+   pieces, which "Repeated work" above bounds at 4! = 24 for four mirrors and
+   never measured, applies only to levels whose pieces are all identical.
 3. **Adopted in a different unit, landing in VIC-2a.** The cap counts traces
    rather than seconds, so the answer depends only on the board, the pieces and
    the budget. A test can then assert that a given board and budget give up,
    which no wall-clock budget allows, and nothing in `lib/` may read the clock
-   anyway. The budgets are read off the tables above: the worst pruned case
-   here is 2 720 traces, so `is_dead_end` allows 20 000 and `hint` was given
-   50 000. VIC-3 below then measured both in a browser and lowered `hint` to
-   20 000: the extra traces could only be spent on a board with no answer, and
-   cost 0.8 s of frozen page to return the same `None`.
+   anyway. `is_dead_end` allows 20 000 traces and `hint` was given 50 000.
+   Both were first justified from the worst pruned case in the tables above,
+   2 720 traces, which is the wrong column: a budget that may answer
+   `` `Dead_end `` has to cover the every-cell pass. VIC-3 below gives the
+   measured reason for 20 000 — 10 262 traces for the worst solvable board
+   measured, 16 896 for the 6x6 two-piece exhaustive pass, and 20 000 the
+   smallest round number above both — and lowered `hint` to 20 000 as well:
+   the extra traces could only be spent on a board with no answer, and cost
+   0.8 s of frozen page to return the same `None`.
    `count_solutions` is deliberately left uncapped — it returns an `int`, which
    has no way to say "I ran out", so a budget there would mean quietly
    returning a number lower than the truth. Its `?limit` is the only bound.
@@ -274,10 +289,9 @@ thread.
   the mean of those runs is what the table reports; the functions are pure and
   deterministic, so every repeat does the same work. A call over 200 ms is
   reported as the one run it took. The first call in a fresh page is dearer than
-  the mean, which matters because it is the one the player waits for: `hint` on
-  the Easy board took 17.3 ms cold against a 1.7 ms mean on the dev build, and
-  `hint` on the no-solution Hard board took 1.67 s where a warm run of the same
-  budget took 0.79 s.
+  the mean, which matters because it is the one the player waits for. The
+  harness prints both (`first call ms` and `mean ms`), but the tables below
+  give one figure per call and the first-call times are not tabulated here.
 
 ### Results
 
@@ -314,12 +328,13 @@ exist for, since the budget is never approached on a board that has an answer.
 | Hard | fresh | `count_solutions ~limit:2` | `2` | 400.0 | 1 359.1 | 3.4 |
 
 **The ratio is 3.3, and it barely moves.** Over all 24 rows it is 3.0 to 3.7,
-with no trend by board size, by call or by how long the call takes. It is the
-same for the dev and the release profile: the release bundle is 123 KB against
-3.1 MB and its first call is an order of magnitude cheaper, but on the search
-loop the two are within 10 % of each other (ladder below). A reader who wants a
-browser figure for any row of the native tables above can multiply by 3.3,
-bearing in mind those rows are CPU seconds and these are wall clock.
+with no trend by board size, by call or by how long the call takes. The build
+profile is not a detail: the release bundle is much smaller than the dev one
+and cheaper on its first call, and the dev profile is slower on the search loop
+as well (ladder below), so dev-build and release-build figures should not be
+mixed. Bundle sizes and dev-profile rows are not tabulated here. A reader who
+wants a browser figure for any row of the native tables above can multiply by
+3.3, bearing in mind those rows are CPU seconds and these are wall clock.
 
 The `` `Unknown `` rows are the point of the exercise. Every one of them is a
 budget spent in full for an answer that `solver.mli` says must not be shown to
@@ -351,15 +366,19 @@ Easy settles inside 20 000 traces, so its last two rows measure the same work,
 and its two small browser rows are inflated by warm-up. Taking the slope from
 5 000 to 50 000, so the fixed cost of setting the search up drops out, one trace
 costs **3.7 µs native and 11.8 µs in the browser** on a 7x7 board and **4.7 µs
-native and 15.7 µs in the browser** on an 8x8 — a ratio of 3.2 and 3.3. The dev
-profile gives 13.1 µs and 17.0 µs, 8 to 11 % slower.
+native and 15.7 µs in the browser** on an 8x8 — a ratio of 3.2 and 3.3. (For
+Medium in the browser: 594.8 − 63.2 = 531.6 ms over 45 000 traces.) The dev
+profile is slower on the same ladder; its rows are not tabulated here, so no
+dev figure is quoted.
 
 Those are floors, not averages over real play. The board here has no live beam,
 and the pruning hook traces a partial board on every call without that counting
-as a trace. On the Hard fresh board the search answers `` `Solvable `` after 496
-traces in 3.9 ms native, which is 7.8 µs of wall clock per counted trace. A
-budget bought on this ladder therefore buys at most the time the ladder says,
-and on a board with light moving through it rather less.
+as a trace. On the Hard fresh board the search answers `` `Solvable `` in 3.9 ms
+native (3.868 in the results table). Its trace count for seed 1 is not
+tabulated, but the median over seeds 1–8 in the table below is 461, and at that
+count 3.9 ms would be 8.4 µs of wall clock per counted trace against the
+ladder's 4.7. A budget bought on this ladder therefore buys at most the time
+the ladder says, and on a board with light moving through it rather less.
 
 ### How big the questions actually are
 
@@ -447,9 +466,10 @@ grow a way to say it gave up before a budget can be added.
 
 **The UI thread really is blocked.** The harness runs a `requestAnimationFrame`
 spinner in plain JavaScript beside the OCaml. On every row that ran as a single
-call, the longest frame equals the measured time to the tenth of a millisecond —
-6 038.5 ms for Medium `count_solutions`, 844.9 ms for Hard `hint` on the
-no-solution board. Nothing is drawn for that whole time.
+call, the longest frame is about as long as the call itself — around six
+seconds for Medium `count_solutions` (5 986.7 ms in the results table), under a
+second for Hard `hint` on the no-solution board (844.8 ms). The frame times
+themselves are not tabulated here. Nothing is drawn for that whole time.
 
 ### What came of these (VIC-3, Dec 5)
 
@@ -471,23 +491,31 @@ no-solution board. Nothing is drawn for that whole time.
    calls it from the generator, which is the right place — while a level is
    being built, not while a player waits. If it ever has to move to the page, it
    needs a return type that can admit exhaustion before it can be given a
-   budget.
+   budget. **Since #54, one bounded exception:** the browser's Easy button
+   calls `generate_unique`, so `count_solutions ~limit:2` now runs on the page,
+   but only on 6x6 Easy levels and on at most `max_unique_tries` candidates per
+   click. In Chrome on Dec 7, Easy clicks on seeds 1 to 60 took a median of
+   178 ms and at most 531 ms (seed 56); Medium and Hard never call it. The
+   rule stands for every larger board.
 5. **A caveat that does not expire.** These figures are one laptop and one
    browser. A phone or a low-end laptop will be slower, and the ratio, not the
    milliseconds, is the part to carry over.
 
 One packaging note that falls out of this work. The project itself needs two
-js_of_ocaml packages and no more: `js_of_ocaml`, which `bin/web/dune` lists as a
-library, and `js_of_ocaml-compiler`, which is what `(modes js)` invokes to turn
-the bytecode into JavaScript — a build tool rather than a library anything
-opens. The browser half of this harness additionally uses the `##` method-call
-syntax, so reproducing it needs `js_of_ocaml-ppx`, a third separate OPAM
-package; nothing in `lib/`, `bin/` or `test/` needs it. All three are in the
-`cs3110-2026fa` switch, so nothing here fails to build, but a grader starting
-from a fresh switch needs the first two named — they belong in `AUTHORS.md`'s
-library table and in `INSTALL.md`. `js_of_ocaml-lwt` is not used anywhere in
-this project, and neither are `batteries`, `csv`, `lwt` or `bisect_ppx`; naming
-a package we do not use would cost a grader an install for nothing.
+js_of_ocaml packages and no more: `js_of_ocaml`, which the `(subdir web ...)`
+stanza in `bin/dune` lists as a library, and `js_of_ocaml-compiler`, which is
+what `(modes js)` invokes to turn the bytecode into JavaScript — a build tool
+rather than a library anything opens. The browser half of this harness
+additionally uses the `##` method-call syntax, so reproducing it needs
+`js_of_ocaml-ppx`, a third separate OPAM package; nothing in `lib/`, `bin/` or
+`test/` needs it. All three are in the `cs3110-2026fa` switch, so nothing here
+fails to build, but a grader starting from a fresh switch needs the first two
+named — they belong in `AUTHORS.md`'s library table and in `INSTALL.md`.
+`js_of_ocaml-lwt` is not used anywhere in this project, and neither are
+`batteries`, `csv` or `lwt`; naming a package we do not use would cost a grader
+an install for nothing. `bisect_ppx` is a separate case: it appears in no
+`dune` file and is needed only to reproduce our coverage figures, not to build
+or test.
 
 ## Reproducing
 
@@ -508,9 +536,13 @@ executable.
 
 ### The browser half (VIC-3)
 
-On a branch that has the VIC-2a budgets. The dune files are written by the
-recipe rather than kept beside the sources: a dune file under `docs/` would
-itself be a build target, which is the thing this harness is arranged to avoid.
+On a branch that has the VIC-2a budgets. On today's `main` the no-solution
+`hint` rows will not reproduce: they were measured with `hint`'s budget at
+50 000 traces, and it is now 20 000 (`hint_traces` in `lib/solver.ml`), so the
+Medium and Hard rows come out cheaper than the table; Easy's search ends inside
+either budget, at 16 896 traces. The dune files are written by the recipe
+rather than kept beside the sources: a dune file under `docs/` would itself be
+a build target, which is the thing this harness is arranged to avoid.
 
 ```
 mkdir -p bench/native bench/js
@@ -537,7 +569,10 @@ The four commands give, in order: the native column of the results table, the
 budget ladder, the exhaustive-pass trace counts, and the traces a hint needs.
 `run_bench.py` runs one case per process so it can put a wall-clock cap on
 `count_solutions`, which has no budget and cannot be interrupted from inside
-OCaml. `BENCH_SEED=N` changes the seed.
+OCaml. `run_bench.py --seed N` changes its seed: it sets `BENCH_SEED` for every
+process it starts, over any value already in the environment. Run by hand,
+`bench_native.exe` reads `BENCH_SEED=N` for a single case and for `hint-cost`;
+`trace-cost` and `thresholds` use the no-solution board and take no seed.
 
 For the browser half, build both profiles and serve the page:
 
@@ -554,7 +589,7 @@ python3 -m http.server 8799 --directory /tmp/lumen-bench
 Then open `http://127.0.0.1:8799/index.html?build=release` in a browser.
 `?cases=easy/hint,hard/count2` runs a subset, `?seed=N` changes the seed, and
 `#trace-cost` runs the ladder. Rows appear in the page and on the console as
-they finish, and the spinner beside them stops for exactly as long as each call
+they finish, and the spinner beside them stops for about as long as each call
 holds the thread.
 
 Finish with `rm -r bench /tmp/lumen-bench`. `lib/` is unchanged throughout, with

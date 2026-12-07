@@ -240,8 +240,11 @@ let () =
               view "Enter a whole-number seed from -2147483648 to 2147483647."
           | _, None -> view "Unknown difficulty."
           | Some seed, Some difficulty -> (
-              match Generator.generate ~seed ~difficulty with
-              | Ok next -> start (Level.name next) next
+              (* At Easy, prefer a level with exactly one solution (SOH-2).
+                 Medium and Hard are not checked and get the same level as
+                 [Generator.generate]. *)
+              match Generator.generate_unique ~seed ~difficulty with
+              | Ok (next, _) -> start (Level.name next) next
               | Error error -> view (Generator.string_of_error error))
         in
         let select_tutorial key =

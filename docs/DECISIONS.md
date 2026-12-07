@@ -11,6 +11,9 @@ the current record.
 - **OPEN**: not decided yet; owner and date in "Still open" below.
 - **PROPOSED**: drafted with a recommended answer; becomes DECIDED once every
   owner named in the entry has said yes.
+- **CHANGED by Dn**: was decided, and the later decision Dn changed part of it.
+  The entry stays as the record of what was agreed then; Dn says what holds now.
+- **DECIDED by Dn**: was open or proposed, and the later decision Dn settled it.
 
 ## Register
 
@@ -43,7 +46,7 @@ the current record.
 | D25 | A looping beam stops before it repeats a cell and direction, and ends as a loop. | CHANGED by D37 (loop check by color) |
 | D26 | A splitter hit edge-on sends one beam; a splitter hit square-on sends one on and one back. | DECIDED |
 | D27 | A board with no targets counts as all lit. | DECIDED |
-| D28 | The shape of the trace result, and tracing a grid without a board. | DECIDED |
+| D28 | The shape of the trace result, and tracing a grid without a board. | CHANGED by D35, D36 (two more stop reasons) |
 | D29 | The terminal uses a glyph per board cell and ANSI color, with a plain-text render option. | DECIDED |
 | D30 | The terminal takes a level path and ends the session on a win, quit, or end of input. | DECIDED |
 | D31 | MS3 front-end: the browser, through `js_of_ocaml`, with the terminal as a fallback. | DECIDED |
@@ -54,7 +57,8 @@ the current record.
 | D36 | Tracer rules for one-sided mirrors: the shiny face acts like a mirror; the back stops a beam with `Hit_mirror_back`. | DECIDED |
 | D37 | The loop check holds cell, direction and color (changes D25; resolves the splitter loop question). | DECIDED |
 | D38 | Filter and one-sided mirror: constructor shapes, level characters, rotation, and no turning a filter. | PROPOSED |
-| D39 | Saved progress is plain text: a version line, then one line per solved level with its fewest moves and hints. | PROPOSED |
+| D39 | Saved progress is plain text: a version line, then one line per solved level with its fewest moves and hints. | DECIDED (both front ends built on it in #39) |
+| D40 | Generator difficulty presets (Easy, Medium, Hard), decoy walls off every beam, and `generate` reading its own text through `Level.of_string`. | DECIDED |
 | D41 | Pruning is complete only because of the exhaustive fallback, not because of piece order. Choosing the next piece by kind is cut. | DECIDED |
 
 ## Decisions since Nov 17
@@ -161,6 +165,15 @@ ALX-2 clarifications from Alex on Nov 21:
 - Invalid commands prompt the player to type `help`. An empty inventory
   names the unavailable piece kind. Board errors keep the Board wording.
 
+Since then:
+
+- D32 added the filter and the one-sided mirror. The terminal still parses
+  only `mirror` and `splitter` (`Game.parse_command`), so those two pieces can
+  be placed only in the browser.
+- #39 added a `hint` command. `bin/main.ml` handles it before
+  `Game.parse_command`: it asks `Solver.hint`, shows the hint only when it
+  names a mirror or a splitter, and does not count as a move.
+
 ### D25 — Loops (resolves L1)
 
 - **What:** a beam whose next cell is one it already entered travelling the
@@ -206,6 +219,8 @@ ALX-2 clarifications from Alex on Nov 21:
   endings from.
 - **Who agreed:** Anvi as tracer owner and Victor, who wrote it (#6). Sohan
   approved #6 and builds the generator on `trace_grid` (#9).
+- **Changed since:** D35 and D36 added two stop reasons, `Filtered_out` and
+  `Hit_mirror_back`. `lib/tracer.mli` lists all six.
 
 ### D29 — Board rendering (ALX-3)
 
@@ -387,6 +402,13 @@ mirror's shapes in `Types` are part of AKS-1 and need every owner's yes (D19).
   and back test (D36) a direct comparison.
 - **Who decided:** Akshay, as Types, Board and Level owner, Dec 5, in #27.
   Anvi said yes in review (D19); waiting on the other owners.
+- **Status:** PROPOSED until Alex and Sohan say yes (D19). #27 merged with
+  approvals from Anvi and Victor, and `Board`, `Level`, `Game`, `Tracer`,
+  `Solver`, `Render`, `Generator` and the browser front end
+  (`bin/web/main.ml`) all match on these constructors. Anvi is asking Alex and
+  Sohan on Dec 7; their answers go under "Who decided", and then this becomes
+  DECIDED.
+
 ### D39 — Saved progress format (AKS-3)
 
 - **What:** `Progress.to_string` writes the line `lumen-progress 1`, then one
@@ -403,15 +425,60 @@ mirror's shapes in `Types` are part of AKS-1 and need every owner's yes (D19).
   line lets a later format be told apart. Sorting makes the text the same for
   the same progress, which keeps tests simple.
 - **Who decided:** Akshay, as Progress owner, Dec 5. Alex, who stores it in
-  `localStorage` (ALX-2), to confirm.
+  `localStorage` (ALX-2), was to confirm; he built both front ends on it in
+  #39.
+- **Status:** DECIDED. #39 merged with approvals from Anvi and Victor. The
+  browser keeps `Progress.to_string`'s text in `localStorage`
+  (`public/assets/ui.js`); the terminal keeps it in `~/.lumen-progress`, or the
+  file named by `LUMEN_PROGRESS_FILE` (`bin/main.ml`).
+
+## Generator presets (SOH-1, merged Dec 5)
+
+### D40 — Difficulty presets, decoy walls and `generate`
+
+- **What:** `Generator` has three difficulties, each a fixed set of numbers
+  (`Generator.preset`):
+  - Easy: 6×6, 2 pieces, mirrors only, 2 decoy walls.
+  - Medium: 7×7, 3 pieces, mirrors and splitters, 4 decoy walls.
+  - Hard: 8×8, 4 pieces, mirrors and splitters, 6 decoy walls.
+
+  Decoy walls are added on top of the usual `rows * cols / 10` walls, only on
+  cells no beam of the solution passes through, so they never change the
+  solution. `generate ~seed ~difficulty` returns a `Level.t` by reading the
+  construction's own text with `Level.of_string`, so a generated level goes
+  through the same parser as a hand-made one. Its name is
+  `generated-<difficulty>-<seed>`. `construct ~seed ~rows ~cols` is unchanged:
+  every old seed and size gives the same level as in MS2.
+- **Alternatives:** 6×6 / 8×8 / 10×10 grids; letting the generator use any
+  number of pieces per difficulty; building the `Level.t` directly instead of
+  parsing the text; changing `construct`'s random draws when adding presets.
+- **Why:** Hard's size comes from the solver timing (VIC-6, and the second
+  laptop in SOH-1). The on-beam search solves 8×8 with four pieces in
+  milliseconds, but brute force doesn't finish, so 10×10 would make hints
+  unsafe in the browser. Decoys make a level less obvious without making it
+  harder to prove solvable. Parsing the text means the generator can't drift
+  from `docs/LEVEL-FORMAT.md`. Keeping `construct` fixed keeps the seeds named
+  in `docs/investigations/solver-timing.md` correct.
+- **Who decided:** Sohan, as generator owner, Nov 30 (PR #24). Reviewed and
+  approved by Alex and Akshay; merged Dec 5.
+- **Follow-up (updated Dec 6):** the solver now uses on-beam pruning by
+  default, and `Solver.hint` exists (VIC-1b/VIC-2a, #37), so Hard levels can
+  have hints: the browser and the terminal both offer them (#28, #39). The
+  unique-solution check (SOH-2, #38)
+  is merged: `generate_unique` checks Easy levels only, because proving a
+  Medium or Hard level unique takes about 20 s or more. `generate` itself is
+  unchanged.
 
 ## Still open
 
-| # | Question | Owner | Needed by |
-|---|---|---|---|
-| O5 | Handout section 07, the rubric, the report template, the ZIP's required name | Anvi | Deferred while code gets started; before H6 (Sun Nov 22, 6pm) |
-| O9 | Which OPAM switch everyone builds with | Akshay, with Victor | H1a |
-| — | A splitter's branches share one loop check. Could a second branch of the same beam be wrongly cut off as a loop? Victor could not build a case where it happens (#6). **Resolved by D37.** | Anvi | ANV-8 follow-up |
+None of the questions in this table is open any more. The rows stay as the
+record of what was asked.
+
+| # | Question | Owner | Needed by | Status |
+|---|---|---|---|---|
+| O5 | Handout section 07, the rubric, the report template, the ZIP's required name | Anvi | Deferred while code gets started; before H6 (Sun Nov 22, 6pm) | CLOSED: MS2 was due Mon Nov 23 (D20) and is past. `README.md`'s Milestones table records the MS2 files as `source.zip` and `MS2Report.pdf` |
+| O9 | Which OPAM switch everyone builds with | Akshay, with Victor | H1a | CLOSED without a decision entry: `README.md` says to build in your course OPAM switch, and `INSTALL.md` builds from a fresh switch, `lumen-ms3`, with OCaml 5.3.0 |
+| — | A splitter's branches share one loop check. Could a second branch of the same beam be wrongly cut off as a loop? Victor could not build a case where it happens (#6). **Resolved by D37.** | Anvi | ANV-8 follow-up | CLOSED by D37 |
 
 Rule details each owner proposes in their `.mli` and records here (plan
 section 5.4): which pieces rotate and through how many orientations (Akshay);
