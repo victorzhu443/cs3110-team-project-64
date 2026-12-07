@@ -71,14 +71,14 @@ let rec play ~color ~finish game =
     | line when String.trim line = "hint" ->
         let game =
           match Solver.hint (Game.board game) (Game.pieces_left game) with
-          | None ->
-              print_endline "No hint available.";
-              game
-          | Some { at; piece } ->
+          | Some { at; piece = (Types.Mirror _ | Types.Splitter _) as piece } ->
               Printf.printf "Hint: place %s at row %d, column %d.\n"
                 (Types.string_of_piece piece)
                 at.row at.col;
               Game.record_hint game
+          | None | Some _ ->
+              print_endline "No hint available.";
+              game
         in
         play ~color ~finish game
     | line -> (
@@ -89,14 +89,7 @@ let rec play ~color ~finish game =
             play ~color ~finish game
         | Ok (Game.Move move) -> (
             match Game.apply game move with
-            | Ok next ->
-                let pieces = Game.pieces_left next in
-                if
-                  List.length pieces <= 1
-                  && (not (Game.is_won next))
-                  && Solver.is_dead_end (Game.board next) pieces = `Dead_end
-                then print_endline "Dead end.";
-                play ~color ~finish next
+            | Ok next -> play ~color ~finish next
             | Error error ->
                 print_endline (Game.string_of_move_error error);
                 play ~color ~finish game)

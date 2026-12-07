@@ -21,7 +21,8 @@
         <label for="difficulty">Difficulty</label>
         <select id="difficulty" name="difficulty"></select>
         <button type="submit">Generate</button>
-        <button type="button" id="return-to-tutorial">Tutorial 1</button>
+        <label for="tutorial-pick">Tutorial</label>
+        <select id="tutorial-pick"></select>
       </form>
 
       <section class="play-area" aria-labelledby="level-name">
@@ -37,6 +38,8 @@
             <div><dt>Splitters left</dt><dd id="splitters"></dd></div>
             <div><dt>Moves</dt><dd id="moves"></dd></div>
             <div><dt>Hints used</dt><dd id="hints-used"></dd></div>
+            <div id="filter-stock" hidden><dt>Filters left</dt><dd id="filters"></dd></div>
+            <div id="one-sided-stock" hidden><dt>One-sided mirrors left</dt><dd id="oneSided"></dd></div>
           </dl>
 
           <fieldset>
@@ -53,6 +56,8 @@
             <select id="piece">
               <option value="mirror">Mirror</option>
               <option value="splitter">Splitter</option>
+              <option value="filter">Filter</option>
+              <option value="one-sided">One-sided mirror</option>
             </select>
             <label for="orientation">Orientation</label>
             <select id="orientation">
@@ -61,11 +66,23 @@
               <option value="|">Vertical (|)</option>
               <option value="\">Backslash (\)</option>
             </select>
+            <label for="filter-color" hidden>Filter color</label>
+            <select id="filter-color" hidden></select>
+            <label for="face" hidden>Shiny face</label>
+            <select id="face" hidden>
+              <option value="N">North</option>
+              <option value="NE">Northeast</option>
+              <option value="E">East</option>
+              <option value="SE">Southeast</option>
+              <option value="S">South</option>
+              <option value="SW">Southwest</option>
+              <option value="W">West</option>
+              <option value="NW">Northwest</option>
+            </select>
           </div>
 
           <p class="interaction">Pick an action, then select a cell. On the keyboard, use arrow keys and Enter.</p>
           <button type="button" id="hint">Hint</button>
-          <p id="dead-end" role="status" hidden>Dead end.</p>
           <p id="status" role="status" aria-atomic="true"></p>
           <p id="best-record" hidden>Best moves: <strong id="best-moves"></strong> · Best hints: <strong id="best-hints"></strong></p>
           <p id="progress-status" role="status"></p>

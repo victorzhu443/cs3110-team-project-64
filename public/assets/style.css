@@ -75,7 +75,10 @@ h2 { margin: 0 0 1rem; font-size: 1.35rem; }
 .target.lit { filter: drop-shadow(0 0 5px currentColor); }
 .mirror, .splitter { stroke: #9ce7d4; stroke-width: 5; stroke-linecap: round; }
 .splitter { stroke: #f8bc78; stroke-dasharray: 7 5; }
-.piece-placeholder { fill: var(--grid); stroke: var(--accent); stroke-width: 2; }
+.filter { stroke-width: 3; }
+.mirror-front, .mirror-back { stroke-width: 5; stroke-linecap: round; }
+.mirror-front { stroke: #d6fff4; }
+.mirror-back { stroke: #627485; }
 .cell-hit { fill: transparent; stroke: transparent; stroke-width: 2; cursor: pointer; }
 .cell-hit:hover, .cell-hit:focus { outline: none; stroke: var(--accent); }
 .cell-hit[aria-disabled="true"] { cursor: default; }
