@@ -82,4 +82,4 @@ switch, then record the results here.
 
 | Tester | OS and architecture | OCaml version | Build, tests, and browser play-through |
 |---|---|---|---|
-| Pending | | | |
+| Victor Zhu | macOS 26.6.2, Apple silicon (arm64) | 5.3.0 (`ocaml-base-compiler`), with dune 3.24.2, ounit2 2.2.7, js_of_ocaml 6.4.1 | Fresh clone of `main` at 5808ffc and a new `lumen-ms3` switch, every command above exactly as written. `dune build` exit 0; `dune test` 8 suites OK, 384 tests; terminal walkthrough won in 2 moves; browser walkthrough won Tutorial 1 in 2 moves in Chrome. Also opened `_build/default/public/index.html` directly as a local file: the board draws. |
