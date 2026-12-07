@@ -9,6 +9,8 @@
   same build.
 - Internet access for the initial OPAM install. The game runs locally after it
   is built.
+- Git, to clone the repository. If you start from a source ZIP instead, you do
+  not need it.
 
 On macOS, run `xcode-select --install` if the command-line build tools are
 missing. On Linux, install OPAM, a C toolchain, `make`, and `patch` through
@@ -36,6 +38,22 @@ opam exec --switch=lumen-ms3 -- dune test
 
 The tests should finish with `OK` for each suite. Dune builds the game,
 OUnit runs the tests, and js_of_ocaml compiles the browser runner to JavaScript.
+
+Dune remembers test results, so running `dune test` again with nothing changed
+prints nothing and still succeeds. To run every suite again and see each `OK`,
+use `opam exec --switch=lumen-ms3 -- dune test --force`.
+
+`opam switch create` also makes `lumen-ms3` your current switch: plain `opam`
+commands, and new shells that load OPAM's environment, use it from now on. The
+commands above name the switch, so they do not rely on this. To go back to the
+switch you had before, run `opam switch <name>`; `opam switch list` shows the
+names.
+
+Two more OPAM packages are optional, and you need neither to build, test or
+play: `bisect_ppx`, only to reproduce our test coverage figures, and
+`js_of_ocaml-ppx`, only to rebuild the solver benchmark in
+`docs/investigations/solver-timing/jsoo/`. No `dune` file in this repository
+names either one.
 
 ## Play in the browser
 
@@ -75,6 +93,14 @@ The terminal should report two moves and print `You solved the level!`.
 Type `help` to see available commands, or `quit` to exit an unfinished game.
 Set `NO_COLOR=1` before the launch command if you want plain output.
 
+The terminal can place only mirrors and splitters, so Tutorials 3 to 5, which
+need a filter or a one-sided mirror, can be solved only in the browser.
+
+After a win, the terminal saves your best move and hint counts for that level
+in `~/.lumen-progress`, or in the file named by `LUMEN_PROGRESS_FILE` if you set
+it. The next time you open the same level, it prints `Best moves:` and
+`Best hints:` before the board.
+
 ## Independent fresh-switch check (AKS-5)
 
 Akshay Joshi should follow this guide from a fresh clone with a fresh OPAM
@@ -82,4 +108,4 @@ switch, then record the results here.
 
 | Tester | OS and architecture | OCaml version | Build, tests, and browser play-through |
 |---|---|---|---|
-| Pending | | | |
+| Victor Zhu | macOS 26.6.2, Apple silicon (arm64) | 5.3.0 (`ocaml-base-compiler`), with dune 3.24.2, ounit2 2.2.7, js_of_ocaml 6.4.1 | Fresh clone of `main` at 5808ffc and a new `lumen-ms3` switch, every command above exactly as written. `dune build` exit 0; `dune test` 8 suites OK, 384 tests; terminal walkthrough won in 2 moves; browser walkthrough won Tutorial 1 in 2 moves in Chrome. Also opened `_build/default/public/index.html` directly as a local file: the board draws. |
