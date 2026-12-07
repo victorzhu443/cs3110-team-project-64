@@ -1,23 +1,24 @@
 # Lumen
 
-A light-beam puzzle game for the terminal, by **Team 64 LaserTracer**.
+A light-beam puzzle game for the browser, by **Team 64 LaserTracer**.
 CS 3110, Cornell University, Fall 2026.
 
 ## What this is
 
-Lumen is a light-beam puzzle game for the terminal. Each level is a grid with light
-sources, walls, and colored targets. You get a small set of pieces — mirrors to
-turn a beam, splitters to send it two ways, prisms to split white light into red,
-green, and blue, filters to pass one color, combiners to mix them — and you place
-and rotate them until every target is lit in the right color.
+Lumen is a light-beam puzzle game you play in the browser, with a terminal
+version as a fallback. Each level is a grid with light sources, walls and
+colored targets. You get a small set of pieces — mirrors to turn a beam,
+splitters to send it two ways, filters that take colors out of a beam, and
+one-sided mirrors that reflect from their shiny side and block from the back —
+and you place them, turning the mirrors and splitters, until every target is
+lit in the right color. Beams that reach the same target mix: red and blue make
+magenta.
 
-What makes it worth building: the levels are **generated and proven solvable**,
-not hand-designed. A generator works backwards from a seed, and a solver checks
-the result, counts its solutions, and rates its difficulty. The solver can also
-suggest a placement when you ask for a hint.
-
-The backup idea, if the solver turns out to be too slow, is a terminal Texas
-Hold'em game against computer opponents.
+Five tutorials teach the pieces. After that, levels are **generated** from a
+seed at Easy, Medium or Hard. Each one is built backwards from a solution, so it
+can always be solved, and a solver can give you a hint. Filters and one-sided
+mirrors are placed in the browser; the terminal version handles mirrors and
+splitters.
 
 ## Team members
 
@@ -68,8 +69,10 @@ Keep both rows, then `git add README.md` and `git commit`.
 
 ## Repository layout
 
-The terminal game is in `bin/main.ml`, the game modules are in `lib/`,
-and the tutorial files are in `levels/`.
+The game modules are in `lib/`. The browser version is `bin/web/main.ml`, with
+its page in `public/`, and the terminal version is `bin/main.ml`. The tutorial
+levels are `levels/tutorial01.lvl` to `levels/tutorial05.lvl`; the `Tutorials`
+module builds them into the program.
 
 ## Running the tests
 
@@ -174,6 +177,9 @@ counts as one move.
   must follow: attribution, who decides what, pull requests, tests.
 - [MS2 plan](docs/MS2_PLAN.md) — scope, tasks, handoffs and reviewers for MS2.
 - [MS2 checklist](docs/MS2-CHECKLIST.md) — the 16 handoffs.
+- [MS3 checklist](docs/MS3-CHECKLIST.md) — the MS3 handoffs.
+- [Level format](docs/LEVEL-FORMAT.md) — how level files are written, and the
+  tutorial solutions.
 - [Decisions](docs/DECISIONS.md) — what we decided, the alternatives, and why.
 - [AI log](docs/AI-LOG.md) — one row per pull request on how AI was used and
   checked.
@@ -184,7 +190,7 @@ counts as one move.
 |---|---|---|---|
 | MS1 Startup | Wed Nov 4, 9:00 pm | 2% | `MS1Report.pdf` on Gradescope, 3-4 pages |
 | MS2 Work in Progress | Mon Nov 23, 9:00 pm | 4% | `source.zip` + `MS2Report.pdf`, about 6 pages |
-| MS3 Release | see Canvas | 8% | `source.zip` + `MS3Report.pdf` + `INSTALL.md` + video + `gallery.yaml` |
+| MS3 Release | Mon Dec 7, 9:00 pm | 8% | `source.zip` + `MS3Report.pdf` + `INSTALL.md` + video + `gallery.yaml` |
 
 Peer evaluations are a further 4%. Every report must begin with the team name,
 members and NetIDs, project title, and a clickable URL for this repository.
