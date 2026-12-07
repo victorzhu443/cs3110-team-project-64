@@ -5,15 +5,22 @@ const board = document.getElementById("board");
 const status = document.getElementById("status");
 const piece = document.getElementById("piece");
 const orientation = document.getElementById("orientation");
+const hint = document.getElementById("hint");
+const reset = document.getElementById("reset");
+const generator = document.getElementById("generator");
+const seed = document.getElementById("seed");
+const difficulty = document.getElementById("difficulty");
+const tutorial = document.getElementById("tutorial-pick");
 const filterColor = document.getElementById("filter-color");
 const face = document.getElementById("face");
-const tutorial = document.getElementById("tutorial-pick");
-const reset = document.getElementById("reset");
+const progressStatus = document.getElementById("progress-status");
+const progressKey = "lumen-progress-v1";
 const size = 48;
 const gutter = 22;
 
 let view;
 let selected = { row: 0, col: 0 };
+let storageAvailable = true;
 
 const angles = { "-": 0, "/": -45, "|": 90, "\\": 45 };
 const directions = { N: -90, NE: -45, E: 0, SE: 45, S: 90, SW: 135, W: 180, NW: 225 };
@@ -49,22 +56,11 @@ function drawBeam(beam) {
     nextRow = (beam.row + nextRow) / 2;
     nextCol = (beam.col + nextCol) / 2;
   }
-  const line = (row1, col1, row2, col2, color) => svg("line", {
-    x1: center(col1), y1: center(row1),
-    x2: center(col2), y2: center(row2),
-    stroke: color, class: "beam",
+  return svg("line", {
+    x1: center(beam.col), y1: center(beam.row),
+    x2: center(nextCol), y2: center(nextRow),
+    stroke: beam.color, class: "beam",
   });
-  if (beam.color === beam.nextColor) {
-    return line(beam.row, beam.col, nextRow, nextCol, beam.color);
-  }
-  const midRow = (beam.row + nextRow) / 2;
-  const midCol = (beam.col + nextCol) / 2;
-  const group = svg("g");
-  group.append(
-    line(beam.row, beam.col, midRow, midCol, beam.color),
-    line(midRow, midCol, nextRow, nextCol, beam.nextColor),
-  );
-  return group;
 }
 
 function drawPiece(cell) {
@@ -171,6 +167,11 @@ function render() {
   document.getElementById("oneSided").textContent = view.oneSided;
   status.textContent = view.message || (view.won ? "You solved the level!" : "");
   status.classList.toggle("won", view.won && !view.message);
+  hint.disabled = view.won;
+  document.getElementById("hints-used").textContent = view.hintsUsed;
+  document.getElementById("best-hints").textContent = view.bestHints ?? "";
+  document.getElementById("best-record").hidden = view.bestMoves === null;
+  document.getElementById("best-moves").textContent = view.bestMoves ?? "";
 }
 
 function action() {
@@ -208,13 +209,6 @@ function loadPieceChoices() {
   updateControls();
 }
 
-function startLevel(next) {
-  view = next;
-  selected = { row: 0, col: 0 };
-  loadPieceChoices();
-  render();
-}
-
 function select(hit) {
   board.querySelector('[tabindex="0"]')?.setAttribute("tabindex", -1);
   hit.setAttribute("tabindex", 0);
@@ -223,16 +217,48 @@ function select(hit) {
 
 function play(hit) {
   if (view.won || (action() === "place" && !piece.value)) return;
+  readProgress();
   select(hit);
   const setting = piece.value === "filter" ? filterColor : piece.value === "one-sided" ? face : orientation;
   view = api.act(action(), selected.row, selected.col, piece.value, setting.value);
+  if (view.won) writeProgress();
+  render();
+}
+
+function readProgress() {
+  if (!storageAvailable) return;
+  try {
+    const saved = window.localStorage.getItem(progressKey);
+    if (saved === null || api.loadProgress(saved)) return;
+  } catch {
+    // Browsers can deny storage access for local files.
+  }
+  storageAvailable = false;
+  progressStatus.textContent = "Saved progress could not be read.";
+}
+
+function writeProgress() {
+  if (!storageAvailable) return;
+  try {
+    window.localStorage.setItem(progressKey, api.saveProgress());
+  } catch {
+    storageAvailable = false;
+    progressStatus.textContent = "Progress could not be saved.";
+  }
+}
+
+function showLevel(next) {
+  view = next;
+  selected = { row: 0, col: 0 };
+  loadPieceChoices();
   render();
 }
 
 if (!api || api.loadError) {
   status.textContent = api?.loadError || "The game could not load.";
   reset.disabled = true;
-  tutorial.disabled = true;
+  hint.disabled = true;
+  for (const control of generator.elements) control.disabled = true;
 } else {
   board.addEventListener("click", (event) => {
     const hit = event.target.closest(".cell-hit");
@@ -260,8 +286,28 @@ if (!api || api.loadError) {
     input.addEventListener("change", updateControls);
   });
   piece.addEventListener("change", updateControls);
+  tutorial.add(new Option("Choose a tutorial", ""));
+  tutorial.options[0].disabled = true;
   for (const { key, name } of api.tutorials) tutorial.add(new Option(name, key));
-  tutorial.addEventListener("change", () => startLevel(api.tutorial(tutorial.value)));
-  reset.addEventListener("click", () => startLevel(api.reset()));
-  startLevel(api.reset());
+  tutorial.value = "tutorial01";
+  for (const name of api.difficulties) difficulty.add(new Option(name, name));
+  generator.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const next = api.generate(seed.value, difficulty.value);
+    if (next.message) {
+      view = next;
+      render();
+    } else {
+      tutorial.value = "";
+      showLevel(next);
+    }
+  });
+  tutorial.addEventListener("change", () => showLevel(api.tutorial(tutorial.value)));
+  hint.addEventListener("click", () => {
+    view = api.hint();
+    render();
+  });
+  reset.addEventListener("click", () => showLevel(api.reset()));
+  readProgress();
+  showLevel(api.reset());
 }

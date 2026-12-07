@@ -41,6 +41,15 @@ h1 {
 
 h2 { margin: 0 0 1rem; font-size: 1.35rem; }
 
+.generator {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .55rem;
+  margin-bottom: 1rem;
+}
+.generator input { width: 9rem; }
+
 .play-area {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(15rem, 19rem);
@@ -70,8 +79,6 @@ h2 { margin: 0 0 1rem; font-size: 1.35rem; }
 .mirror-front, .mirror-back { stroke-width: 5; stroke-linecap: round; }
 .mirror-front { stroke: #d6fff4; }
 .mirror-back { stroke: #627485; }
-.tutorial-picker { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; margin-bottom: 1rem; }
-.tutorial-picker select { max-width: 100%; }
 .cell-hit { fill: transparent; stroke: transparent; stroke-width: 2; cursor: pointer; }
 .cell-hit:hover, .cell-hit:focus { outline: none; stroke: var(--accent); }
 .cell-hit[aria-disabled="true"] { cursor: default; }
@@ -97,7 +104,7 @@ legend { padding: 0; margin-bottom: .4rem; font-weight: 600; }
 input[type="radio"] { margin: 0; accent-color: var(--accent); }
 .selectors { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .55rem; }
 
-select, button {
+input[type="text"], select, button {
   font: inherit;
   color: inherit;
   background: #243442;
@@ -112,6 +119,8 @@ select:disabled { opacity: .55; }
 .interaction { color: var(--muted); font-size: .88rem; margin: 1rem 0 0; }
 #status { color: #ffbfaf; min-height: 1.5em; margin: .7rem 0 0; }
 #status.won { color: var(--accent); font-weight: 700; }
+#best-record { margin: .4rem 0 0; color: var(--accent); }
+#progress-status { color: #ffbfaf; font-size: .88rem; margin: .4rem 0 0; }
 
 @media (max-width: 42rem) {
   .shell { margin: 1rem auto; }
