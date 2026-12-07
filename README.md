@@ -100,6 +100,9 @@ input. They are never copied from what the code printed.
 
 ## Build and play
 
+See [INSTALL.md](INSTALL.md) for a clean OPAM setup and a Tutorial 1 walkthrough
+for the browser game and terminal fallback.
+
 From the repository root, activate your course OPAM switch and run:
 
 ```sh
