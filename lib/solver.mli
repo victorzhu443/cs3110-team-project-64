@@ -259,13 +259,16 @@ val is_dead_end :
     budget allows one call of the goal test.
 
     The question is only about {i placements of} [pieces]. It is not about the
-    pieces already on [b], which the player can still rotate and remove, so
-    [`Dead_end] means "these leftovers will not finish it" and never "the player
-    has lost". With [pieces = []] it says no more than {!Board.t} is unlit:
-    there is one arrangement, the empty one, and the goal test decides it. A
-    caller that shows [`Dead_end] to the player as a lost game will be wrong on
-    any board one rotation away from a win, and the name of this function
-    invites exactly that reading, which is why it is written down here.
+    pieces already on [b], some of which the player may still rotate or remove,
+    so [`Dead_end] means "these leftovers will not finish it", not "the player
+    has lost". Not even with nothing placed and the whole stock in hand: a level
+    is won as soon as every target is lit ({!Game.is_won}), with pieces still in
+    hand, while this question places every piece. With [pieces = []] it says no
+    more than that [b] is unlit: there is one arrangement, the empty one, and
+    the goal test decides it. A caller that shows [`Dead_end] to the player as a
+    lost game will be wrong on any board one rotation away from a win, and the
+    name of this function invites exactly that reading, which is why it is
+    written down here.
 
     [`Unknown] is not evidence either way. It says only that the question went
     unanswered inside the budget: the board may well be solvable and it may well
@@ -287,24 +290,26 @@ val is_dead_end :
     chosen for.
 
     {b What that budget can and cannot answer.} [`Solvable] is cheap and almost
-    always available: the pruned pass finds a solution in a few thousand traces
-    at most on the boards measured in [docs/investigations/solver-timing.md] (2
+    always available: the pruned pass finds a solution in at most about 10 000
+    traces on the boards measured in [docs/investigations/solver-timing.md] (2
     720 on 8x8 seed 2; 10 262 on the worst generated level). [`Dead_end] is not,
     because proving it needs the every-cell pass to {i finish}, and {!solve}'s
     own estimate above puts a board of 36 empty cells with two pieces at about
-    20 000 traces on its own. That is just over the default: the tutorial board
-    with its two pieces and no solution needs 20 728 traces for both passes, so
-    the default answers [`Unknown] there. [`Dead_end] is reachable on boards
-    with fewer empty cells, and on any board once the player is down to their
-    {i last} piece, where the exhaustive pass is 132 traces on a 6x6, 184 on a
-    7x7 and 244 on an 8x8. Two pieces in hand already costs at least 16 896
-    traces on a 6x6 and 33 120 on a 7x7 — the every-cell pass alone, on a board
-    with no beam — so above the smallest boards the honest answer with anything
-    more than one piece left is [`Unknown]. A caller that wants a warning it can
-    rely on should ask when few pieces remain, which is also when being stuck is
-    worth warning about. Raising the budget far enough to change this would cost
-    a visible pause on every call: the every-cell figures in that document run
-    to millions of traces.
+    20 000 traces on its own. That is just over the default: Tutorial 1's board
+    with its splitter and mirror, but with its targets recoloured so that white
+    light cannot match them, has no solution and needs 20 728 traces for both
+    passes, so the default answers [`Unknown] there. [`Dead_end] is reachable on
+    boards with fewer empty cells, and on any board once the player is down to
+    their {i last} piece, where the exhaustive pass is 132 traces on a 6x6, 184
+    on a 7x7 and 244 on an 8x8. Two pieces in hand already cost 16 896 traces on
+    the measured 6x6 board (33 empty cells) and 33 120 on the 7x7 (46), for both
+    passes on a board with no solution; fewer empty cells, or a filter, which
+    has one form, cost less. So above the smallest boards the honest answer with
+    anything more than one piece left is [`Unknown]. A caller that wants a
+    warning it can rely on should ask when few pieces remain, which is also when
+    being stuck is worth warning about. Raising the budget far enough to change
+    this would cost a visible pause on every call: the every-cell figures in
+    that document run to millions of traces.
 
     The budget covers the whole question, both of {!solve}'s passes together, so
     [`Dead_end] is returned only once the every-cell pass has finished inside
