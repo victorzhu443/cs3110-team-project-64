@@ -9,27 +9,59 @@ open Lumen
 open Lumen.Types
 
 let seeds = List.init 200 (fun i -> i + 1)
+
+(* The tests that run the solver use fewer seeds, to keep [dune test] quick:
+   [count_solutions] on an Easy level and [solve] on a Hard one cost far more
+   than building a level. The properties are over seeds either way. *)
+let solver_seeds = List.init 50 (fun i -> i + 1)
 let say seed what = Printf.sprintf "seed %d: %s" seed what
 let where p = Test_util.string_of_pos p
 
-(* Where a test's levels come from: [construct] at a size, or
-   [construct_preset] at a difficulty. *)
-type source = Size of int * int | Preset of Generator.difficulty
+(* Where a test's levels come from: [construct] at a size, [construct_preset]
+   at a difficulty, or [construct_unique] at a difficulty. *)
+type source =
+  | Size of int * int
+  | Preset of Generator.difficulty
+  | Unique_preset of Generator.difficulty
 
 let label = function
   | Size (rows, cols) -> Printf.sprintf "%dx%d" rows cols
   | Preset d -> Generator.string_of_difficulty d
+  | Unique_preset d -> Generator.string_of_difficulty d ^ " (unique)"
 
 let dims = function
   | Size (rows, cols) -> (rows, cols)
-  | Preset d ->
+  | Preset d | Unique_preset d ->
       let p = Generator.preset d in
       (p.rows, p.cols)
+
+(* [construct_unique]'s results for seeds 1 to 50 at a difficulty, with their
+   tags, built once: each one may run the solver. *)
+let unique_memo = Hashtbl.create 3
+
+let unique_results d =
+  match Hashtbl.find_opt unique_memo d with
+  | Some l -> l
+  | None ->
+      let l =
+        List.map
+          (fun seed ->
+            match Generator.construct_unique ~seed ~difficulty:d with
+            | Ok r -> (seed, r)
+            | Error e -> assert_failure (say seed (Generator.string_of_error e)))
+          solver_seeds
+      in
+      Hashtbl.add unique_memo d l;
+      l
 
 let build source seed =
   match source with
   | Size (rows, cols) -> Generator.construct ~seed ~rows ~cols
   | Preset difficulty -> Generator.construct_preset ~seed ~difficulty
+  | Unique_preset d -> (
+      match List.assoc_opt seed (unique_results d) with
+      | Some (c, _) -> Ok c
+      | None -> Result.map fst (Generator.construct_unique ~seed ~difficulty:d))
 
 let build_ok source seed =
   match build source seed with
@@ -38,14 +70,23 @@ let build_ok source seed =
 
 let construct_ok ~seed ~rows ~cols = build_ok (Size (rows, cols)) seed
 
-(* Each source's 200 constructions are built once and shared by the tests. *)
+let seeds_of = function
+  | Unique_preset _ -> solver_seeds
+  | Size _ | Preset _ -> seeds
+
+let seed_range source =
+  Printf.sprintf "seeds 1-%d" (List.length (seeds_of source))
+
+(* Each source's constructions are built once and shared by the tests. *)
 let memo = Hashtbl.create 8
 
 let constructions source =
   match Hashtbl.find_opt memo source with
   | Some l -> l
   | None ->
-      let l = List.map (fun seed -> (seed, build_ok source seed)) seeds in
+      let l =
+        List.map (fun seed -> (seed, build_ok source seed)) (seeds_of source)
+      in
       Hashtbl.add memo source l;
       l
 
@@ -121,7 +162,7 @@ let solution_pieces_are_right source _ =
   let count_ok, count_rule, splitters_ok =
     match source with
     | Size _ -> ((fun n -> n = 2 || n = 3), "2 or 3", true)
-    | Preset d ->
+    | Preset d | Unique_preset d ->
         let p = Generator.preset d in
         ((fun n -> n = p.pieces), string_of_int p.pieces, p.splitters)
   in
@@ -149,7 +190,7 @@ let solution_pieces_are_right source _ =
 let has_decoys source _ =
   match source with
   | Size _ -> ()
-  | Preset d ->
+  | Preset d | Unique_preset d ->
       let p = Generator.preset d in
       for_each_seed source (fun seed (c : Generator.construction) ->
           let hit =
@@ -598,7 +639,9 @@ let generate_name d _ =
 (* The seed properties run on 6x6 and 8x8 for [construct], the sizes in
    Victor's timing experiment (VIC-6), and on every difficulty preset. *)
 let property_tests source =
-  let name s = Printf.sprintf "%s, seeds 1-200: %s" (label source) s in
+  let name s =
+    Printf.sprintf "%s, %s: %s" (label source) (seed_range source) s
+  in
   [
     name "right size" >:: right_size source;
     name "cells on the grid and distinct" >:: cells_on_grid_and_distinct source;
@@ -639,6 +682,175 @@ let preset_tests =
   ]
   @ List.concat_map preset_property_tests Generator.all_difficulties
 
+(* ---------- Preferring one solution (SOH-2) ---------- *)
+
+let string_of_uniqueness = function
+  | Generator.Unique -> "Unique"
+  | Generator.Several -> "Several"
+  | Generator.Unknown -> "Unknown"
+
+let level_ok seed (c : Generator.construction) =
+  match Level.of_string c.text with
+  | Ok l -> l
+  | Error e -> assert_failure (say seed (Level.string_of_error e))
+
+let placed (ps : Solver.placement list) =
+  List.sort compare
+    (List.map (fun (p : Solver.placement) -> (p.at, p.piece)) ps)
+
+(* generator.mli: either the tag is [Unique], or the level is the first
+   candidate, [construct_preset]'s. *)
+let unique_or_first d _ =
+  List.iter
+    (fun (seed, ((c : Generator.construction), u)) ->
+      if u <> Generator.Unique then
+        assert_equal
+          ~msg:
+            (say seed (string_of_uniqueness u ^ " but not the first candidate"))
+          (build_ok (Preset d) seed) c)
+    (unique_results d)
+
+(* The tag is what [Solver.count_solutions] says about the level returned. A
+   [Unique] level's one solution must be the generator's own placement, since
+   that placement is a solution. *)
+let tag_matches_solver d _ =
+  if not (Generator.checks_uniqueness d) then
+    List.iter
+      (fun (seed, ((c : Generator.construction), u)) ->
+        assert_equal
+          ~msg:(say seed "an unchecked level's tag")
+          ~printer:string_of_uniqueness Generator.Unknown u;
+        assert_equal
+          ~msg:(say seed "an unchecked level is not the first")
+          (build_ok (Preset d) seed) c)
+      (unique_results d)
+  else
+    List.iter
+      (fun (seed, ((c : Generator.construction), u)) ->
+        let l = level_ok seed c in
+        match
+          (Solver.count_solutions ~limit:2 (Level.board l) (Level.pieces l), u)
+        with
+        | 1, Generator.Unique -> (
+            (* The one solution must be the generator's own placement. *)
+            match Solver.solve (Level.board l) (Level.pieces l) with
+            | Some ps ->
+                assert_equal
+                  ~msg:
+                    (say seed
+                       "the one solution is not the generator's placement")
+                  (List.sort compare c.solution)
+                  (placed ps)
+            | None ->
+                assert_failure
+                  (say seed "solve found nothing for a unique level"))
+        | 2, Generator.Several -> ()
+        | 0, _ -> assert_failure (say seed "the solver found no solution")
+        | n, u ->
+            assert_failure
+              (say seed
+                 (Printf.sprintf "count %d disagrees with the tag %s" n
+                    (string_of_uniqueness u))))
+      (unique_results d)
+
+let generate_unique_agrees d _ =
+  List.iter
+    (fun (seed, ((c : Generator.construction), u)) ->
+      match Generator.generate_unique ~seed ~difficulty:d with
+      | Ok (l, u') ->
+          assert_equal ~msg:(say seed "tag") ~printer:string_of_uniqueness u u';
+          assert_equal ~msg:(say seed "name") ~printer:Fun.id
+            (Level.name (level_ok seed c))
+            (Level.name l);
+          assert_equal ~msg:(say seed "pieces")
+            (Level.pieces (level_ok seed c))
+            (Level.pieces l)
+      | Error e -> assert_failure (say seed (Generator.string_of_error e)))
+    (* The first 20 seeds: each call runs the solver again. *)
+    (List.filteri (fun i _ -> i < 20) (unique_results d))
+
+let unique_same_seed_same_result d _ =
+  List.iter
+    (fun (seed, first) ->
+      match Generator.construct_unique ~seed ~difficulty:d with
+      | Ok again ->
+          assert_equal
+            ~msg:(say seed "a second run gave a different result")
+            first again
+      | Error e -> assert_failure (say seed (Generator.string_of_error e)))
+    (List.filteri (fun i _ -> i < 20) (unique_results d))
+
+(* SOH-2: the solver solves every generated level, and its answer really wins
+   when placed. Seeds 1 to 50: [solve] on a Hard level is the slowest call in
+   this suite. *)
+let solver_solves_generated d _ =
+  List.iter
+    (fun (seed, (c : Generator.construction)) ->
+      let l = level_ok seed c in
+      match Solver.solve (Level.board l) (Level.pieces l) with
+      | None -> assert_failure (say seed "the solver found no solution")
+      | Some ps -> (
+          match Solver.apply (Level.board l) ps with
+          | Ok b ->
+              assert_bool
+                (say seed "the solver's answer does not light every target")
+                (Tracer.trace b).all_lit
+          | Error e -> assert_failure (say seed (Board.string_of_error e))))
+    (List.filter (fun (seed, _) -> seed <= 50) (constructions (Preset d)))
+
+(* The retry loop really retries. generator.mli: when the first candidate is
+   not [Unique], [construct_unique] keeps drawing, up to [max_unique_tries]
+   candidates, until one is. So among the seeds whose first candidate
+   ([construct_preset]'s level) has two or more solutions, some must come back
+   [Unique]: a version that never retried would return each of them as the
+   first candidate, tagged [Several]. With nine further draws per seed, all of
+   them failing on every such seed would be very unlikely. *)
+let retries_find_unique d _ =
+  let not_unique_first =
+    List.filter
+      (fun (seed, _) ->
+        let l = level_ok seed (build_ok (Preset d) seed) in
+        Solver.count_solutions ~limit:2 (Level.board l) (Level.pieces l) >= 2)
+      (unique_results d)
+  in
+  assert_bool "no seed in 1-50 has a first candidate with several solutions"
+    (not_unique_first <> []);
+  assert_bool
+    "no seed whose first candidate has several solutions came back Unique"
+    (List.exists (fun (_, (_, u)) -> u = Generator.Unique) not_unique_first)
+
+let unique_property_tests d =
+  let name s =
+    Printf.sprintf "%s, seeds 1-50: %s" (Generator.string_of_difficulty d) s
+  in
+  property_tests (Unique_preset d)
+  @ [
+      name "unique: decoy walls off the beams" >:: has_decoys (Unique_preset d);
+      name "unique: tagged Unique, or the first candidate" >:: unique_or_first d;
+      name "unique: the tag is what the solver says" >:: tag_matches_solver d;
+      name "generate_unique agrees with construct_unique (seeds 1-20)"
+      >:: generate_unique_agrees d;
+      name "unique: same seed, same result" >:: unique_same_seed_same_result d;
+      name "the solver solves every generated level"
+      >:: solver_solves_generated d;
+    ]
+  @
+  if Generator.checks_uniqueness d then
+    [ name "unique: retries find a unique level" >:: retries_find_unique d ]
+  else []
+
+let unique_tests =
+  List.concat_map unique_property_tests Generator.all_difficulties
+
+let checks_only_easy _ =
+  assert_equal ~msg:"Easy" true (Generator.checks_uniqueness Easy);
+  assert_equal ~msg:"Medium" false (Generator.checks_uniqueness Medium);
+  assert_equal ~msg:"Hard" false (Generator.checks_uniqueness Hard)
+
+(* generator.mli gives the cap as 10. *)
+let ten_tries _ =
+  assert_equal ~printer:string_of_int 10 Generator.max_unique_tries
+
 let suite =
   "generator"
   >::: property_tests (Size (6, 6))
@@ -647,6 +859,10 @@ let suite =
            "same seed gives the same level" >:: same_seed_same_level;
            "different seeds are used" >:: seeds_are_used;
          ]
-       @ size_tests @ error_tests @ preset_tests
+       @ size_tests @ error_tests @ preset_tests @ unique_tests
+       @ [
+           "only Easy is checked for uniqueness" >:: checks_only_easy;
+           "max_unique_tries is 10" >:: ten_tries;
+         ]
 
 let () = run_test_tt_main suite

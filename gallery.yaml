@@ -19,12 +19,13 @@ demo-video-url: "DEMO"
 
 desc: >
   Lumen is a light-beam puzzle game you play in the browser. Each level is a
-  grid of light sources, walls and colored targets: place and turn mirrors,
-  splitters, color filters and one-sided mirrors until every target glows in
-  the right color. Red and blue beams mix to magenta, a filter takes colors
-  away, and a one-sided mirror reflects only from its shiny side. Five
-  tutorials teach the pieces, then the game builds fresh Easy, Medium and Hard
-  puzzles from any seed, checks they can be solved, and can give you a hint or
-  warn you when your board can no longer be solved. What we enjoyed most:
-  thinking about the small details that impact the logic, and playing the
-  game! Written in OCaml and compiled to JavaScript.
+  grid of light sources, walls and colored targets: place mirrors, splitters,
+  color filters and one-sided mirrors, and turn the mirrors and splitters,
+  until every target glows in the right color. Red and blue beams mix to
+  magenta, a filter takes colors away, and a one-sided mirror reflects only
+  from its shiny side. Five tutorials teach the pieces, then the game builds
+  fresh Easy, Medium and Hard puzzles from any seed, each built backwards from
+  a solution so it can always be solved, and it can give you a hint when you
+  are stuck. What we enjoyed most: thinking about the small details that
+  impact the logic, and playing the game! Written in OCaml and compiled to
+  JavaScript.
