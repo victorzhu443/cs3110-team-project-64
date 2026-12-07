@@ -194,8 +194,8 @@ let budgeted ~(max_traces : int) (solved : placement list -> bool) :
 let hint_traces = 20_000
 
 (** [dead_end_traces] is {!is_dead_end}'s default budget, the same figure
-    {!hint} is given: the question is asked after every move the player makes.
-*)
+    {!hint} is given, sized for a caller that asks after every move; the game
+    itself does not call {!is_dead_end}. *)
 let dead_end_traces = 20_000
 
 let hint (b : Board.t) (pieces : piece list) : placement option =
