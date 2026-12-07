@@ -53,7 +53,8 @@ let as_held (p : piece) : piece =
    board is solvable, by putting that piece where the generator had it.
 
    This is the case solver.mli singles out: "on any board once the player is
-   down to their last piece or two". *)
+   down to their last piece". It said "last piece or two" when VIC-3 began;
+   these measurements are what corrected it. *)
 let one_left ~seed (d : Generator.difficulty) : Board.t * piece list =
   match Generator.construct_preset ~seed ~difficulty:d with
   | Error e -> fail_gen e
@@ -118,9 +119,10 @@ let blocked_text ~(rows : int) ~(cols : int) ~(pieces : int) : string =
   Buffer.contents b
 
 (* [blocked_k d k] is that board at the preset's size with [k] pieces still in
-   hand, so the "player is down to their last piece or two" claim in
-   solver.mli can be read off directly: [k = 1] and [k = 2] are the two boards
-   that sentence is about. [blocked d] is the preset's own piece count. *)
+   hand, so solver.mli's claim about a player "down to their last piece" can be
+   read off directly: [k = 1] is the board that sentence is about now, and
+   [k = 2] the one its earlier "or two" was, before these measurements
+   corrected it. [blocked d] is the preset's own piece count. *)
 let blocked_k (d : Generator.difficulty) (k : int) : Board.t * piece list =
   let p : Generator.preset = Generator.preset d in
   let text = blocked_text ~rows:p.rows ~cols:p.cols ~pieces:k in
@@ -274,8 +276,9 @@ let measure (now : unit -> float) (c : case) : timing =
    traces itself. The fit is the slope between the smallest and largest budget,
    so the fixed cost of setting the search up drops out.
 
-   This is reported only for a board that answers `Unknown at every budget in
-   the list; where it settles, the budget is not what it spent. *)
+   Every row is reported, but the slope is a price per trace only for a board
+   that answers `Unknown at every budget in the list: where it settles (Easy
+   does, inside 20 000), the budget is not what it spent. *)
 let trace_cost (now : unit -> float) ~seed:_ (d : Generator.difficulty) :
     (int * float * string) list =
   let b, pieces = blocked d in
