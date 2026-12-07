@@ -161,6 +161,8 @@ function render() {
   for (const field of ["mirrors", "splitters", "moves"]) {
     document.getElementById(field).textContent = view[field];
   }
+  document.getElementById("mirror-stock").hidden = !view.hasMirrors;
+  document.getElementById("splitter-stock").hidden = !view.hasSplitters;
   document.getElementById("filter-stock").hidden = view.filterColors.length === 0;
   document.getElementById("one-sided-stock").hidden = !view.hasOneSided;
   document.getElementById("filters").textContent = view.filters;
@@ -250,6 +252,8 @@ function writeProgress() {
 function showLevel(next) {
   view = next;
   selected = { row: 0, col: 0 };
+  // A new board has nothing placed, so start every level on Place.
+  document.querySelector('input[name="action"][value="place"]').checked = true;
   loadPieceChoices();
   render();
 }
