@@ -65,11 +65,17 @@ rather than against what is in our switch:
 | `js_of_ocaml` | the browser front end (the `(subdir web ...)` stanza in `bin/dune`) |
 | `js_of_ocaml-compiler` | what `(modes js)` invokes; `js_of_ocaml` depends on it, so installing `js_of_ocaml` brings it |
 
-Nothing else. `batteries`, `csv`, `lwt`, `bisect_ppx` and `js_of_ocaml-lwt` are
-in the `cs3110-2026fa` switch but this project uses none of them, and naming a
-package we do not use costs the grader an install for nothing. `js_of_ocaml-ppx`
-is needed only to rebuild the benchmark under
-`docs/investigations/solver-timing/jsoo/`.
+Nothing else. `batteries`, `csv`, `lwt` and `js_of_ocaml-lwt` are in the
+`cs3110-2026fa` switch but this project uses none of them, and naming a package
+we do not use costs the grader an install for nothing.
+
+Two are a separate case, and belong in `INSTALL.md` as optional rather than
+omitted: `js_of_ocaml-ppx` is needed only to rebuild the benchmark under
+`docs/investigations/solver-timing/jsoo/`, and `bisect_ppx` only to reproduce our
+coverage figures — the one on record is the AI-log row for SOH-3, where Bisect
+showed no test called `Generator.string_of_error`. Neither appears in any `dune`
+file, so `dune build` and `dune test` work without either. This matches
+`AUTHORS.md`, which says the same thing about both.
 
 Worth stating in the file: plain `dune build` **fails** without
 `js_of_ocaml-compiler`, because `public`'s default alias depends on `main.bc.js`.
@@ -95,16 +101,17 @@ Required fields, all six: `group` (each entry needs `name` and `netid`),
 `publish`, `title`, `git-repo`, `demo-video-url`, `desc`. `publish` must be a
 bare boolean — `publish: "true"` in quotes is rejected, and D34 says `true`.
 
-The run has to happen **after the final edit**: we compare the validation
-timestamp against the file's mtime, and record the file's `sha256` so the pass is
-tied to one exact file. A malformed or schema-failing entry is a flat **−2** off
+The run has to happen **after the final edit**, and we record the file's
+`sha256` so the pass is tied to one exact file. Not the mtime: git does not
+preserve file timestamps, so after a fresh clone a timestamp comparison tells us
+nothing, and the digest is the only thing that does. A malformed or schema-failing entry is a flat **−2** off
 the 100-point MS3 score.
 
 Three things the validator cannot check, and who owns each:
 
 | What | Owner |
 |---|---|
-| the video link actually plays for a stranger | Victor opens it signed out, then Anvi |
+| the video link actually plays for a stranger | Anvi opens it signed out (ANV-6), then Victor |
 | `desc` describes the software we are actually shipping | Anvi writes it, Victor reads it once |
 | `publish` is the value the team agreed (D34: `true`) | all five |
 
