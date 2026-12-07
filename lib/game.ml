@@ -1,6 +1,11 @@
 open Types
 
-type t = { board : Board.t; pieces_left : piece list; move_count : int }
+type t = {
+  board : Board.t;
+  pieces_left : piece list;
+  move_count : int;
+  hint_count : int;
+}
 
 type move =
   | Place of Types.pos * Types.piece
@@ -25,11 +30,14 @@ let start level =
     board = Level.board level;
     pieces_left = Level.pieces level;
     move_count = 0;
+    hint_count = 0;
   }
 
 let board game = game.board
 let pieces_left game = game.pieces_left
 let move_count game = game.move_count
+let hint_count game = game.hint_count
+let record_hint game = { game with hint_count = game.hint_count + 1 }
 let is_won game = (Tracer.trace (board game)).all_lit
 
 let words line =
@@ -107,7 +115,7 @@ let apply game = function
         Option.to_result ~none:(Piece_unavailable piece)
           (take_piece (inventory_piece piece) game.pieces_left)
       in
-      Ok { board; pieces_left; move_count = game.move_count + 1 }
+      Ok { game with board; pieces_left; move_count = game.move_count + 1 }
   | Rotate pos ->
       let* board = board_result (Board.rotate game.board pos) in
       Ok { game with board; move_count = game.move_count + 1 }
@@ -117,6 +125,6 @@ let apply game = function
       | Board.Placed piece ->
           let* board = board_result (Board.remove game.board pos) in
           let pieces_left = inventory_piece piece :: game.pieces_left in
-          Ok { board; pieces_left; move_count = game.move_count + 1 }
+          Ok { game with board; pieces_left; move_count = game.move_count + 1 }
       | Board.Empty | Board.Fixed _ ->
           Error (Board_error (Not_player_piece pos)))

@@ -13,9 +13,8 @@ and rotate them until every target is lit in the right color.
 
 What makes it worth building: the levels are **generated and proven solvable**,
 not hand-designed. A generator works backwards from a seed, and a solver checks
-the result, counts its solutions, and rates its difficulty. The same solver
-powers progressive hints and a warning when your current placement can no longer
-lead to any solution.
+the result, counts its solutions, and rates its difficulty. The solver can also
+suggest a placement when you ask for a hint.
 
 The backup idea, if the solver turns out to be too slow, is a terminal Texas
 Hold'em game against computer opponents.
@@ -70,7 +69,7 @@ Keep both rows, then `git add README.md` and `git commit`.
 ## Repository layout
 
 The terminal game is in `bin/main.ml`, the game modules are in `lib/`,
-and the tutorial level is in `levels/tutorial01.lvl`.
+and the tutorial files are in `levels/`.
 
 ## Running the tests
 
@@ -108,12 +107,25 @@ opam install ounit2 js_of_ocaml js_of_ocaml-compiler
 dune build
 ```
 
-Open `_build/default/public/index.html` in your browser and select a
-tutorial. All five tutorials are embedded in the build. Choose a piece
-and its orientation, color, or shiny face, then select a cell to place
-it. Filters are colored squares. The bright line on a one-sided mirror
-shows its reflective side. Switch to **Rotate** or **Remove** to edit a
-placed piece. Light every target to win.
+Open `_build/default/public/index.html` in your browser and choose one of the
+five embedded levels from **Tutorial**. Choose a piece and its orientation,
+color, or shiny face, then select a cell to place it. Filters are colored
+squares, and the bright line on a one-sided mirror marks its reflective side.
+**Rotate** turns mirrors and splitters. **Remove** returns any placed piece to
+your inventory. Light every target to win.
+
+To generate a puzzle in the browser, enter a whole-number seed, select **Easy**,
+**Medium**, or **Hard**, and click **Generate**. **Restart** resets the
+current puzzle. Choose a level from **Tutorial** to leave the generated puzzle.
+
+Use **Hint** in the browser or type `hint` in the terminal to ask for a
+suggested placement. A displayed hint counts once and leaves the board and move
+count alone. Tutorials 3–5 use filters or one-sided mirrors and are playable in
+the browser. Terminal placement and hints support mirrors and splitters.
+
+The browser keeps the fewest moves and fewest hints for each solved puzzle in
+local storage. The terminal stores its own results in `~/.lumen-progress`.
+Set `LUMEN_PROGRESS_FILE` to use a different file.
 
 For the terminal version, run:
 
@@ -136,6 +148,7 @@ with the row first. The top-left cell is row 0, column 0.
 | `place ROW COL PIECE ORIENTATION` | Place a `mirror` or `splitter` in an empty cell. |
 | `rotate ROW COL` | Turn a placed piece 45 degrees clockwise. |
 | `remove ROW COL` | Take a placed piece off the board and return it to your inventory. |
+| `hint` | Ask for a suggested placement using the pieces left. |
 | `help` | Show the available commands. |
 | `quit` | Exit the game. |
 
