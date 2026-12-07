@@ -471,7 +471,12 @@ no-solution board. Nothing is drawn for that whole time.
    calls it from the generator, which is the right place — while a level is
    being built, not while a player waits. If it ever has to move to the page, it
    needs a return type that can admit exhaustion before it can be given a
-   budget.
+   budget. **Since #54, one bounded exception:** the browser's Easy button
+   calls `generate_unique`, so `count_solutions ~limit:2` now runs on the page,
+   but only on 6x6 Easy levels and on at most `max_unique_tries` candidates per
+   click. In Chrome on Dec 7, Easy clicks on seeds 1 to 60 took a median of
+   178 ms and at most 531 ms (seed 56); Medium and Hard never call it. The
+   rule stands for every larger board.
 5. **A caveat that does not expire.** These figures are one laptop and one
    browser. A phone or a low-end laptop will be slower, and the ratio, not the
    milliseconds, is the part to carry over.
