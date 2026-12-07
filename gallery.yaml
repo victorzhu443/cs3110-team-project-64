@@ -15,7 +15,7 @@ publish: true
 
 title: "Lumen"
 git-repo: "https://github.com/victorzhu443/cs3110-team-project-64"
-demo-video-url: "DEMO"
+demo-video-url: "https://www.youtube.com/watch?v=BqhFtdYmKBQ"
 
 desc: >
   Lumen is a light-beam puzzle game you play in the browser. Each level is a
