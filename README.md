@@ -108,10 +108,12 @@ opam install ounit2 js_of_ocaml js_of_ocaml-compiler
 dune build
 ```
 
-Open `_build/default/public/index.html` in your browser. The tutorial is
-embedded in the build and works from a local file. Choose a piece and
-orientation, then select a cell to place it. Switch to **Rotate** or
-**Remove** to change a placed piece. Light both targets to win.
+Open `_build/default/public/index.html` in your browser and select a
+tutorial. All five tutorials are embedded in the build. Choose a piece
+and its orientation, color, or shiny face, then select a cell to place
+it. Filters are colored squares. The bright line on a one-sided mirror
+shows its reflective side. Switch to **Rotate** or **Remove** to edit a
+placed piece. Light every target to win.
 
 For the terminal version, run:
 
