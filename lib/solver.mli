@@ -258,6 +258,15 @@ val is_dead_end :
     targets are already lit is [`Solvable] with [pieces = []], so long as the
     budget allows one call of the goal test.
 
+    The question is only about {i placements of} [pieces]. It is not about the
+    pieces already on [b], which the player can still rotate and remove, so
+    [`Dead_end] means "these leftovers will not finish it" and never "the player
+    has lost". With [pieces = []] it says no more than {!Board.t} is unlit:
+    there is one arrangement, the empty one, and the goal test decides it. A
+    caller that shows [`Dead_end] to the player as a lost game will be wrong on
+    any board one rotation away from a win, and the name of this function
+    invites exactly that reading, which is why it is written down here.
+
     [`Unknown] is not evidence either way. It says only that the question went
     unanswered inside the budget: the board may well be solvable and it may well
     be lost. It must not be shown to the player as a warning and must not be
